@@ -173,10 +173,11 @@ async function pmgWebClaim(code) {
 }
 
 // ---------- Отрисовка ----------
-function pmgWebRender(keep) {
+function pmgWebRender(keep) { pmgFrame(() => pmgWebDraw(keep)); }
+function pmgWebDraw(keep) {
   const root = document.getElementById('app');
   const y = window.scrollY;
-  if (!web.authed) { root.innerHTML = '<div class="panel web">' + pmgPairScreen() + '</div>'; return; }
+  if (!web.authed) { pmgPatch(root, '<div class="panel web" data-k="pair">' + pmgPairScreen() + '</div>'); return; }
   const views = { home: pmgWebHome, homework: pmgWebHomework, grades: pmgWebGrades, pass: pmgWebPass, friends: pmgWebFriends, profile: pmgWebProfile, me: pmgWebMe };
   let body;
   if (!pmg.data && web.tab !== 'me' && web.tab !== 'friends' && web.tab !== 'profile') body = pmgWebNoData();
@@ -184,34 +185,26 @@ function pmgWebRender(keep) {
     try { body = (views[web.tab] || pmgWebHome)(); }
     catch (e) { console.error(e); body = '<section class="card"><p class="err">Что-то сломалось при отрисовке: ' + pmgEsc(e.message) + '</p></section>'; }
   }
-  const keepModal = root.querySelector('.report-modal');
-  const keepFx = [...root.querySelectorAll('.gains-card, .lvl-up, .streak-scene')];
-  root.innerHTML = '<div class="panel web">' + pmgWebHeader() +
-    '<main class="w-main' + (web.enter ? ' enter' : '') + '" id="w-main">' + body + '</main>' +
+  // Меняется только то, что отличается (shared/dom.js): окна поверх экрана и недописанный текст остаются на месте
+  pmgPatch(root, '<div class="panel web" data-k="app">' + pmgWebHeader() +
+    '<main class="w-main' + (web.enter ? ' enter' : '') + '" id="w-main" data-k="' + web.tab + '" data-keep="class">' + body + '</main>' +
     (web.tab === 'homework' && pmg.data ? '<button class="w-fab" data-act="own-new" aria-label="Добавить своё задание"><svg viewBox="0 0 24 24" width="26" height="26"><path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg></button>' : '') +
-    pmgWebNav() + pmgOwnHwForm() + pmgPhotoViewer() + (web.tab === 'pass' || web.tab === 'friends' || web.tab === 'profile' ? pmgCropModal() : '') + '</div>';
-  if (keepModal) root.querySelector('.panel').appendChild(keepModal);
-  keepFx.forEach((el) => root.querySelector('.panel').appendChild(el));
+    pmgWebNav() + pmgOwnHwForm() + pmgPhotoViewer() + (web.tab === 'pass' || web.tab === 'friends' || web.tab === 'profile' ? pmgCropModal() : '') + '</div>');
+  const fresh = web.enter;
   web.enter = false;
   if (keep) window.scrollTo(0, y);
-  pmgWebAfter();
+  pmgWebAfter(fresh);
 }
 // Общий код зовёт pmgRender — направляем его сюда.
 pmgRender = function (keepScroll) { pmgWebRender(keepScroll !== false); };
 
-function pmgWebAfter() {
-  if (typeof pmgStairsAfter === 'function') pmgStairsAfter(document.getElementById('app'));
+function pmgWebAfter(fresh) {
   if ((web.tab === 'pass' || web.tab === 'profile') && typeof pmgPassAfterRender === 'function') pmgPassAfterRender();
-  // Плавный счёт чисел, как в расширении
-  if (pmgReduced()) return;
-  document.querySelectorAll('[data-count-int]').forEach((el) => {
-    if (el.dataset.counted) return; el.dataset.counted = '1';
-    const to = +el.dataset.countInt, t0 = performance.now(), fmt = (n) => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
-    if (!to) return;
-    const step = (t) => { const k = Math.min(1, (t - t0) / 700); el.textContent = fmt(Math.round(to * (1 - Math.pow(1 - k, 3)))); if (k < 1) requestAnimationFrame(step); };
-    requestAnimationFrame(step);
-  });
+  const root = document.getElementById('app');
+  pmgSegPlace(root);
+  pmgCounts(root, fresh);
 }
+window.addEventListener('resize', () => pmgSegPlace(document.getElementById('app'), true));
 
 function pmgWebHeader() {
   const st = pmg.status;
@@ -306,6 +299,7 @@ function pmgWebHome() {
       '<div><h3>' + pmgEsc(period.name) + '</h3><p class="muted">' + all.length + ' ' + pmgPlural(all.length, ['оценка', 'оценки', 'оценок']) + (left ? ' · до конца ' + left + ' ' + pmgPlural(left, ['день', 'дня', 'дней']) : '') + '</p>' +
       '<div class="w-fc">' + [5, 4, 3, 2].filter((k) => fc[k]).map((k) => pmgMarkChip(k) + '<span>×' + fc[k] + '</span>').join('') + '</div></div></div>' +
       (risky.length ? '<div class="w-close">' + risky.map((s) => '<button class="w-chipbtn" data-act="w-subj" data-v="' + s.id + '">' + pmgEsc(s.name) + ': одна пятёрка до «' + (s.rounded + 1) + '»</button>').join('') + '</div>' : '') + '</section>';
+    out += pmgGoalsCard(stats, 'w-subj');
   }
 
   return out;
@@ -350,7 +344,7 @@ function pmgWebHomework() {
   const overdue = items.filter((i) => !i.done && i.due && i.due.getTime() < today && i.due.getTime() >= today - 7 * PMG_DAY);
   const left = upcoming.filter((i) => !i.done).length;
   const sortIn = (a, b) => (a.done - b.done) || ((a.dueNumber || 99) - (b.dueNumber || 99)) || a.subject.localeCompare(b.subject, 'ru');
-  let out = '<div class="w-title"><h1>Домашка</h1><div class="seg-ctl mini">' + [['days', 'По дням'], ['subjects', 'Предметы']].map(([k, l]) => '<button class="' + (web.hwView === k ? 'on' : '') + '" data-act="w-hwview" data-v="' + k + '">' + l + '</button>').join('') + '</div></div>' +
+  let out = '<div class="w-title"><h1>Домашка</h1>' + pmgSeg('w-hwview', web.hwView, [['days', 'По дням'], ['subjects', 'Предметы']], { cls: 'mini' }) + '</div>' +
     '<p class="muted w-sub">' + (left ? 'Осталось ' + left + ' ' + pmgPlural(left, ['задание', 'задания', 'заданий']) : 'Всё сделано') + (overdue.length ? ' · долгов ' + overdue.length : '') + '</p>';
   if (overdue.length) {
     out += '<section class="w-group late"><button class="w-group-tg" data-act="w-overdue"><h2>Долги за неделю<span class="w-pill bad">' + overdue.length + '</span></h2><span class="muted small">' + (web.showOverdue ? 'скрыть' : 'показать') + '</span></button>' +
@@ -391,12 +385,13 @@ function pmgWebGrades() {
     '<p class="muted small">«5» ставится от ' + pmgFmtAvg(4 + pmg.settings.threshold) + ', «4» — от ' + pmgFmtAvg(3 + pmg.settings.threshold) + '</p></div></div></section>';
   out += '<section class="w-subjs">' + stats.map((s, n) => {
     const open = web.gradeSubj === s.id;
-    let h = '<article class="w-subj' + (open ? ' open' : '') + '" style="--i:' + n + '"><button class="w-subj-row" data-act="w-subj" data-v="' + s.id + '"><span class="w-subj-name">' + pmgEsc(s.name) + '<small>' + s.values.slice(-10).map((v) => '<i class="' + pmgMarkClass(v) + '">' + v + '</i>').join('') + '</small></span>' +
+    let h = '<article class="w-subj' + (open ? ' open' : '') + '" data-k="ws-' + s.id + '" style="--i:' + n + '"><button class="w-subj-row" data-act="w-subj" data-v="' + s.id + '"><span class="w-subj-name">' + pmgEsc(s.name) + '<small>' + s.values.slice(-10).map((v) => '<i class="' + pmgMarkClass(v) + '">' + v + '</i>').join('') + '</small></span>' +
       '<span class="w-subj-avg ' + pmgMarkClass(s.rounded) + '">' + pmgFmtAvg(s.avg) + '<small>→ ' + s.rounded + '</small></span></button>';
     if (open) {
       const need = s.rounded < 5 ? pmgNeed(s.values, s.rounded + 1, pmg.settings.threshold, 5) : 0;
       const keep = s.rounded > 2 ? pmgReserve(s.values, s.rounded, pmg.settings.threshold, 3) : null;
       h += '<div class="w-subj-more">' +
+        pmgSeg('w-goal', pmgGoals()[s.id] || 0, [[0, 'нет'], [3, '3'], [4, '4'], [5, '5']], { title: 'Моя цель', aria: 'Моя цель', cls: 'mini' }) +
         (s.rounded < 5 ? '<p>До «' + (s.rounded + 1) + '» ' + (need === Infinity ? 'пятёрками уже не дотянуть' : 'нужно <b>' + need + '</b> ' + pmgPlural(need, ['пятёрка', 'пятёрки', 'пятёрок']) + ' подряд') + '.</p>'
           : '<p>Выходит «5». ' + (keep == null || keep === Infinity ? '' : keep === 0 ? 'Запаса нет: тройка опустит до «4».' : 'Можно получить ещё ' + keep + ' ' + pmgPlural(keep, ['тройку', 'тройки', 'троек']) + ' и остаться на «5».') + '</p>') +
         (keep && s.rounded < 5 && keep !== Infinity ? '<p class="muted small">Запас: ' + keep + ' ' + pmgPlural(keep, ['тройка', 'тройки', 'троек']) + ' без потери «' + s.rounded + '».</p>' : '') +
@@ -425,10 +420,9 @@ function pmgWebProfile() {
 function pmgWebMe() {
   const fx = pmg.settings.fx || 'lite';
   return '<div class="w-title"><h1>Настройки</h1></div>' + pmgBridgeCard() + pmgWebPushCard(true) +
-    '<section class="card"><div class="seg-ctl mini" role="group" aria-label="Эффекты"><span>Эффекты</span>' + [['lite', 'Лёгкие'], ['full', 'Все']].map(([v, l]) => '<button class="' + (fx === v ? 'on' : '') + '" data-act="w-fx" data-v="' + v + '">' + l + '</button>').join('') + '</div>' +
-    '<p class="muted small">«Лёгкие» — без размытия и бесконечных анимаций: меньше памяти и батареи.</p>' +
-    '<div class="seg-ctl mini" role="group" aria-label="Напоминание"><span>Напоминать в 19:00 про домашку на завтра</span>' + [[true, 'Да'], [false, 'Нет']].map(([v, l]) => '<button class="' + ((pmg.settings.remind !== false) === v ? 'on' : '') + '" data-act="w-remind" data-v="' + v + '">' + l + '</button>').join('') + '</div>' +
-    '<p class="muted small">Придёт, только если на завтра что-то не отмечено. Нужны включённые уведомления выше.</p></section>' +
+    '<section class="card set-card">' +
+    pmgSwitch('w-remind', pmg.settings.remind !== false, 'Вечером напоминать про домашку', 'В 19:00, если на завтра что-то не отмечено. Нужны включённые уведомления выше.') +
+    '<div class="set-pick"><div class="set-txt"><b>Эффекты</b><small>«Лёгкие» — без размытия и бесконечных анимаций: меньше памяти и батареи.</small></div>' + pmgSeg('w-fx', fx, [['lite', 'Лёгкие'], ['full', 'Все']], { aria: 'Эффекты' }) + '</div></section>' +
     '<div class="health devs">' + pmgDevicesBlock() + '</div>';
 }
 
@@ -457,6 +451,7 @@ function pmgWebBind() {
       case 'w-push-off': await pmgPushUnsubscribe(); web.push = await pmgPushState(); pmgToast('Уведомления выключены'); pmgWebRender(true); return;
       case 'w-push-test': { const r = await pmgPushTest().catch(() => null); pmgToast(r && r.sent ? 'Отправлено — смотри уведомления' : 'Не дошло. Выключи и включи уведомления заново'); return; }
       case 'w-push-hide': web.pushHide = true; await pmgStorageSet({ pmg_push_hide: true }); pmgWebRender(true); return;
+      case 'w-goal': { const goals = { ...pmgGoals() }; if (+v) goals[web.gradeSubj] = +v; else delete goals[web.gradeSubj]; pmg.settings.goals = goals; pmgWebRender(true); await pmgSaveSettings(); return; }
       case 'w-fx': pmg.settings.fx = v; pmgApplyTheme(); await pmgSaveSettings(); pmgWebRender(true); return;
       case 'w-remind': pmg.settings.remind = v === 'true'; await pmgSaveSettings(); pmgWebRender(true); return;
       case 'w-solo': pmgWebSolo(); return;
@@ -473,7 +468,7 @@ function pmgWebBind() {
       case 'f-create': { const name = ((root.querySelector('[data-act="f-gname"]') || {}).value || '').trim(); if (name.length < 2) { pmgToast('Название — от 2 символов'); return; } const r = await pmgRpc('create_group', { p_name: name }).catch((e) => ({ ok: false, error: e.message })); if (r && r.ok) { web.gid = r.group.id; pmgFriendsLoad(true); } else pmgToast(pmgFriendErr(r && r.error)); return; }
       case 'f-pl': web.fSel = v && v !== web.fSel ? v : null; pmgWebRender(true); return;
       case 'f-copy': try { await navigator.clipboard.writeText(v); pmgToast('Код скопирован'); } catch (_) { pmgToast(v); } return;
-      case 'w-subj': if (web.tab !== 'grades') { web.tab = 'grades'; web.enter = true; history.replaceState(null, '', '#grades'); } web.gradeSubj = web.gradeSubj === +v ? null : +v; pmgWebRender(true); return;
+      case 'w-subj': if (web.tab !== 'grades') { web.gradeSubj = null; web.tab = 'grades'; web.enter = true; history.replaceState(null, '', '#grades'); } web.gradeSubj = web.gradeSubj === +v ? null : +v; pmgWebRender(true); return;
       case 'report-kind': await pmgOpenReport(v); pmgWebReportShareBtn(); return;
       case 'report-close': pmgCloseReport(); return;
       case 'report-save': pmgSaveReport(); return;
@@ -601,7 +596,7 @@ function pmgWebFriends() {
   const mode = web.fMode && web.fMode !== 'steps' ? web.fMode : 'xp';
   const players = ((web.board && web.board.players) || []).map((p) => p.me && pmg.profile && pmg.profile.equipped ? { ...p, equipped: { ...(p.equipped || {}), ...pmg.profile.equipped } } : p);
   const anyAvg = players.some((p) => p.avg != null);
-  out += '<div class="seg-ctl f-modes">' + [['xp', 'XP'], ['study', 'Учёба']].concat(anyAvg ? [['avg', 'Средний']] : []).map(([k, l]) => '<button class="' + (mode === k ? 'on' : '') + '" data-act="f-mode" data-v="' + k + '">' + l + '</button>').join('') + '</div>';
+  out += pmgSeg('f-mode', mode, [['xp', 'XP'], ['study', 'Учёба']].concat(anyAvg ? [['avg', 'Средний']] : []), { cls: 'f-modes' });
   out += pmgBoardList(players, mode);
   if (pmg.profile && pmg.profile.created) out += '<button class="card w-prof-link" data-act="w-tab" data-v="profile"><b>Твоя фигурка, фото и награды</b><span class="muted small">во вкладке «Профиль» →</span></button>';
   return out;

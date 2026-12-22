@@ -274,10 +274,11 @@ async function pmgOpenReport(kind) {
   }
   const term = pmgPickPeriod(pmgPeriods(), new Date());
   modal.innerHTML = '<div class="rm-box"><header class="rm-head"><h2>Отчёт для родителей</h2>' +
-    '<div class="seg-ctl sm" role="group" aria-label="Период">' + [['term', term ? term.name : 'Четверть'], ['year', 'Весь год']].map(([v, l]) => '<button class="' + (pmg.reportKind === v ? 'on' : '') + '" data-act="report-kind" data-v="' + v + '">' + pmgEsc(l) + '</button>').join('') + '</div>' +
+    pmgSeg('report-kind', pmg.reportKind, [['term', term ? term.name : 'Четверть'], ['year', 'Весь год']], { cls: 'sm', aria: 'Период' }) +
     '<button class="icon-btn" data-act="report-close" aria-label="Закрыть">' + pmgIcon('close') + '</button></header>' +
     '<div class="rm-preview"><div class="loader"><span></span><span></span><span></span></div></div>' +
     '<footer class="rm-foot"><button class="btn primary" data-act="report-save" disabled>Скачать картинку</button><button class="btn" data-act="report-copy" disabled>Скопировать</button><span class="rm-note muted"></span></footer></div>';
+  pmgSegPlace(modal);
   requestAnimationFrame(() => modal.classList.add('open'));
   const canvas = await pmgDrawReport(pmgReportData(pmg.reportKind));
   pmg.reportCanvas = canvas;

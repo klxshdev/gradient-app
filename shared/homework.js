@@ -226,3 +226,17 @@ function pmgRemindSummary(items) {
   if (!next.day) return null;
   return { day: pmgDayKey(next.day), items: next.items.map((h) => ({ k: h.key, s: h.subject })) };
 }
+
+// Своя домашка (добавлена руками) в том же виде, что и задания из дневника.
+function pmgOwnHwList(own, done) {
+  return Object.values(own || {}).filter((x) => x && x.id && !x.deleted).map((x) => {
+    const due = x.due ? new Date(+x.due.slice(0, 4), +x.due.slice(5, 7) - 1, +x.due.slice(8, 10)) : null;
+    const assigned = x.created ? new Date(x.created) : null;
+    if (assigned) assigned.setHours(0, 0, 0, 0);
+    return {
+      key: 'own:' + x.id, own: true, id: x.id, subject: x.subject || 'Своё', subjectId: x.subjectId || null,
+      text: x.text || '', files: [], topic: '', assigned, due, source: 'own', phrase: '', dueNumber: null, dueTime: '',
+      tags: [], check: null, done: !!(done || {})['own:' + x.id]
+    };
+  });
+}

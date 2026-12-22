@@ -1,19 +1,6 @@
 // Своя домашка и фото к домашке — общее для расширения и приложения на телефоне.
 // Хранится в pmg_own_hw и pmg_hw_photos, между устройствами расходится через сервер (cloud.js).
 
-function pmgOwnHwList(own, done) {
-  return Object.values(own || {}).filter((x) => x && x.id && !x.deleted).map((x) => {
-    const due = x.due ? pmgDateOf(x.due) : null;
-    const assigned = x.created ? new Date(x.created) : null;
-    if (assigned) assigned.setHours(0, 0, 0, 0);
-    return {
-      key: 'own:' + x.id, own: true, id: x.id, subject: x.subject || 'Своё', subjectId: x.subjectId || null,
-      text: x.text || '', files: [], topic: '', assigned, due, source: 'own', phrase: '', dueNumber: null, dueTime: '',
-      tags: [], check: null, done: !!(done || {})['own:' + x.id]
-    };
-  });
-}
-
 function pmgHwPhotosOf(map, key) { return ((map || {})[key] || []).filter((p) => p && p.p && !p.x); }
 
 // Ближайший урок предмета после даты (для кнопки «К следующему уроку»).
@@ -161,7 +148,7 @@ function pmgOwnHwForm() {
   const t = pmgToday(), tom = new Date(t); tom.setDate(t.getDate() + 1);
   const after = new Date(t); after.setDate(t.getDate() + 2);
   const next = f.subjectId ? pmgNextLessonDay(pmg.data && pmg.data.lessons, f.subjectId, t) : null;
-  const chip = (iso, label) => '<button type="button" class="' + (f.due === iso ? 'on' : '') + '" data-act="own-due" data-v="' + iso + '">' + label + '</button>';
+  const days = [[pmgIso(tom), 'Завтра'], [pmgIso(after), 'Послезавтра']].concat(next ? [[pmgIso(next), 'К уроку · ' + PMG_WD_SHORT[next.getDay()] + ' ' + next.getDate()]] : []);
   return '<div class="own-sheet" role="dialog" aria-label="Своя домашка"><form class="own-form card" data-act="own-form">' +
     '<header><h3>' + (f.id && f.editing ? 'Изменить задание' : 'Своё задание') + '</h3><button type="button" class="icon-btn" data-act="own-cancel" aria-label="Закрыть">×</button></header>' +
     // Предметы — плашками, как четверти: всё видно сразу, без выпадающего списка
@@ -170,9 +157,7 @@ function pmgOwnHwForm() {
       '<button type="button" role="radio" aria-checked="' + !f.subjectId + '" class="own-subj other' + (!f.subjectId ? ' on' : '') + '" data-act="own-subj" data-v="">Другое</button></div></div>' +
     (!f.subjectId ? '<label class="field"><span>Название</span><input class="in" data-act="own-subj-name" maxlength="40" placeholder="Например, Кружок" value="' + pmgEsc(f.subjectName || '') + '"></label>' : '') +
     '<label class="field"><span>Что сделать</span><textarea class="in" data-act="own-text" rows="3" maxlength="1000" placeholder="№ 245, выучить правило…">' + pmgEsc(f.text || '') + '</textarea></label>' +
-    '<div class="field"><span>Когда сдавать</span><div class="seg-ctl mini own-due">' + chip(pmgIso(tom), 'Завтра') + chip(pmgIso(after), 'Послезавтра') +
-      (next ? chip(pmgIso(next), 'К уроку · ' + PMG_WD_SHORT[next.getDay()] + ' ' + next.getDate()) : '') +
-      '<input type="date" class="in date-in" data-act="own-date" value="' + (f.due || '') + '"></div></div>' +
+    '<div class="field"><span>Когда сдавать</span>' + pmgSeg('own-due', f.due, days, { cls: 'mini own-due', aria: 'Когда сдавать', after: '<input type="date" class="in date-in" data-act="own-date" aria-label="Другая дата" value="' + (f.due || '') + '">' }) + '</div>' +
     (f.id ? pmgPhotoStrip('own:' + f.id, { add: true, camera: PMG_IS_WEB }) : '<p class="muted small">Фото можно прикрепить после сохранения.</p>') +
     (f.error ? '<p class="err">' + pmgEsc(f.error) + '</p>' : '') +
     '<footer>' + (f.editing ? (pmg.confirm === 'own-del' ? '<button type="button" class="btn danger" data-act="own-del">Точно удалить?</button>' : '<button type="button" class="btn" data-act="own-del">Удалить</button>') : '') +
@@ -230,7 +215,7 @@ async function pmgOwnHwAct(act, t) {
 // Выбор файла фото (обработчик change).
 async function pmgOwnHwChange(e) {
   const t = e.target;
-  if (t.dataset.act === 'own-date') { pmg.ownForm.due = t.value; return true; }
+  if (t.dataset.act === 'own-date') { pmgOwnFormRead(); pmg.ownForm.due = t.value; pmgRender(true, true); return true; }
   if (t.dataset.act !== 'ph-file' || !t.files || !t.files[0]) return false;
   const key = t.dataset.key;
   pmg.phBusy = key; pmgRender(true, true);

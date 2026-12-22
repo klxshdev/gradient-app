@@ -88,7 +88,7 @@ function pmgStacked(parts) {
   const total = parts.reduce((a, p) => a + p.value, 0) || 1;
   return '<div class="stacked" role="img" aria-label="' + pmgEsc(parts.map((p) => p.label + ': ' + p.value).join(', ')) + '">' +
     parts.filter((p) => p.value).map((p, i) => '<span class="seg ' + p.cls + '" style="--w:' + (p.value / total * 100).toFixed(2) + '%;--d:' + i * 90 + 'ms" title="' + pmgEsc(p.label + ': ' + p.value) + '"></span>').join('') +
-    '</div><div class="legend">' + parts.map((p) => '<span><i class="sw ' + p.cls + '"></i>' + pmgEsc(p.label) + ' <b>' + p.value + '</b></span>').join('') + '</div>';
+    '</div><div class="legend">' + parts.map((p) => '<span><i class="lg-dot ' + p.cls + '"></i>' + pmgEsc(p.label) + ' <b>' + p.value + '</b></span>').join('') + '</div>';
 }
 
 // Полукруглая шкала среднего от 2 до 5 для главного экрана.

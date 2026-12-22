@@ -272,3 +272,12 @@ body.pmg-page.web-body::before { display: none; }
 /* Задания внутри карточки — ровный список с тонкими разделителями, а не карточки в карточке */
 .card .w-hw { box-shadow: none !important; background: transparent; border-radius: 0; margin: 0; padding: 12px 2px; border-top: .5px solid var(--hair) !important; }
 .card .card-head + .w-hw { border-top: 0 !important; }
+
+/* Настройки и цели под палец */
+.panel.web .set-card { padding: 6px 16px !important; }
+.panel.web .goal-row { grid-template-columns: minmax(0, 1fr) auto auto; gap: 6px 10px; }
+.panel.web .gl-bar { grid-column: 1 / -1; grid-row: 2; }
+.panel.web .goals-card { padding: 16px; }
+/* Шапка всегда выше списка: раньше строки проезжали прямо по ней */
+.pmg-page .panel.web > .w-head { z-index: 20; }
+.pmg-page[data-fx="lite"] .panel.web > .w-head { background: var(--page-bg) !important; }

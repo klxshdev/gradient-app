@@ -6,7 +6,7 @@ cd "$(dirname "$0")/.."
 SRC=${SRC:-$(cd ../pomogator && pwd)}
 mkdir -p shared fonts
 rm -f shared/health.js shared/figures.js
-for f in config calc homework charts season engine gfx ui pass devices profile bridge ownhw report net cloud game; do cp "$SRC/src/$f.js" shared/; done
+for f in config calc homework dom charts season engine gfx ui pass devices profile bridge ownhw report net cloud game; do cp "$SRC/src/$f.js" shared/; done
 cp "$SRC/ui.css" "$SRC/pass.css" shared/
 cp "$SRC"/fonts/*.woff2 fonts/
 # 3D-иконки игры (Microsoft Fluent Emoji, MIT) — вместе с лицензией

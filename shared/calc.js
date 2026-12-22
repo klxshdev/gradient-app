@@ -177,6 +177,13 @@ function pmgTips(stats, daysLeft) {
   return tips.filter((t) => !seen.has(t.id) && seen.add(t.id));
 }
 
+// Версия a новее версии b?
+function pmgVerNewer(a, b) {
+  const x = String(a).split('.').map(Number), y = String(b).split('.').map(Number);
+  for (let i = 0; i < Math.max(x.length, y.length); i++) { if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); }
+  return false;
+}
+
 // Приводит периоды из API к удобному виду.
 function pmgNormPeriods(items) {
   return (items || []).map((p) => {

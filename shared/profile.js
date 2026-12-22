@@ -10,12 +10,12 @@ const PMG_EQUIP_KINDS = [
   ['theme', 'Тема', 'цвет кнопок и акцентов Gradely'],
   ['aura', 'Аура', 'свечение вокруг фигурки'],
   ['skin', 'Карточка', 'вид твоей карточки у друзей'],
-  ['bgpack', 'Фон', 'значки на фоне Gradely']
+  ['bgpack', 'Фон', 'значки за карточками']
 ];
 const PMG_EQUIP_NAMES = {
   theme: { default: 'Gradely', mint: 'Мята', sunset: 'Закат', midnight: 'Полночь', aurora: 'Аврора' },
   skin: { default: 'Обычная', notebook: 'Тетрадь', holo: 'Голограмма' },
-  bgpack: { glyphs: 'Учебные значки', space: 'Стикеры', chem: 'Химия', formulas: 'Формулы' }
+  bgpack: { glyphs: 'Без фона', space: 'Стикеры', chem: 'Химия', formulas: 'Формулы' }
 };
 
 function pmgEquipNames(kind) {
@@ -45,7 +45,7 @@ function pmgProfileView() {
   pmgPrivacyFix();
   const sec = pmg.profSec || 'look';
   let h = '<div class="prof">' + pmgProfHero();
-  h += '<nav class="seg-ctl prof-nav" role="tablist">' + PMG_PROF_SECTIONS.map(([k, l]) => '<button role="tab" class="' + (sec === k ? 'on' : '') + '" aria-selected="' + (sec === k) + '" data-act="prof-sec" data-v="' + k + '">' + l + '</button>').join('') + '</nav>';
+  h += pmgSeg('prof-sec', sec, PMG_PROF_SECTIONS, { tag: 'nav', cls: 'prof-nav', aria: 'Разделы профиля' });
   if (sec === 'look') h += pmgProfLook();
   if (sec === 'rewards') h += pmgProfRewards();
   if (sec === 'privacy') h += pmgProfPrivacy();
@@ -74,7 +74,7 @@ function pmgProfLook() {
   const prof = pmgProfile(), eq = pmgEquipped();
   const part = pmg.lookPart && PMG_LOOK_PARTS.some(([k]) => k === pmg.lookPart) ? pmg.lookPart : 'photo';
   const me = { id: 'me', nick: prof.nick || 'я', avatar: prof.avatar || 'planet-1', photoUrl: prof.photoLocal || null, equipped: eq };
-  let h = '<section class="card prof-look"><div class="seg-ctl mini look-nav">' + PMG_LOOK_PARTS.map(([k, l]) => '<button class="' + (part === k ? 'on' : '') + '" data-act="look-part" data-v="' + k + '">' + l + '</button>').join('') + '</div>';
+  let h = '<section class="card prof-look">' + pmgSeg('look-part', part, PMG_LOOK_PARTS, { cls: 'mini look-nav' });
   if (part === 'photo') {
     h += '<div class="look-photo"><label class="btn primary"><input type="file" accept="image/*" data-act="photo-file" hidden>' + (prof.photoLocal ? 'Выбрать другое фото' : 'Загрузить фото') + '</label>' +
       (prof.photoLocal ? '<button class="btn" data-act="photo-delete">Убрать фото</button>' : '') + '</div>' +

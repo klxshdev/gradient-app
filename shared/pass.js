@@ -157,9 +157,7 @@ function pmgQuestsBlock(G) {
     body = list ? list.map((q) => pmgQuestRow(q, q.xp, null, false)).join('') : '<p class="muted">Задания недели появятся в понедельник.</p>';
   }
   const doneN = (G.quests.today || []).filter((q) => q.done).length;
-  return '<section class="card quests"><div class="card-head"><h3>Задания</h3><div class="seg-ctl mini">' +
-    '<button class="' + (tab === 'day' ? 'on' : '') + '" data-act="qtab" data-v="day">Дня ' + doneN + '/3</button>' +
-    '<button class="' + (tab === 'week' ? 'on' : '') + '" data-act="qtab" data-v="week">Недели</button></div></div>' + body + '</section>';
+  return '<section class="card quests"><div class="card-head"><h3>Задания</h3>' + pmgSeg('qtab', tab === 'day' ? 'day' : 'week', [['day', 'Дня ' + doneN + '/3'], ['week', 'Недели']], { cls: 'mini' }) + '</div>' + body + '</section>';
 }
 
 function pmgQuestRow(q, xp, group, canReroll) {
@@ -264,8 +262,7 @@ function pmgFriendsView() {
   h += pmgArena(players, data);
   h += pmgPlayerCard(players);
   const fv = pmg.friendsView && pmg.friendsView !== 'me' ? pmg.friendsView : 'board';
-  h += '<nav class="seg-ctl sub-tabs">' + [['board', 'Рейтинг'], ['feed', 'Лента'], ['members', 'Участники']].map(([k, l]) => '<button class="' + (fv === k ? 'on' : '') + '" data-act="fview" data-v="' + k + '">' + l + '</button>').join('') +
-    '<button data-act="tab" data-tab="profile">Мой профиль →</button></nav>';
+  h += pmgSeg('fview', fv, [['board', 'Рейтинг'], ['feed', 'Лента'], ['members', 'Участники']], { tag: 'nav', cls: 'sub-tabs', after: '<button class="link" data-act="tab" data-tab="profile">Мой профиль →</button>' });
   if (fv === 'board') h += pmgBoardBlock(players, data);
   if (fv === 'feed') h += pmgFeedBlock(data);
   if (fv === 'members') h += pmgMembersBlock(players, g);
@@ -382,8 +379,7 @@ function pmgBoardBlock(players, data) {
   const list = players.slice().sort((a, b) => (b[key] || 0) - (a[key] || 0));
   const rk = pmgRanks(list.map((p) => p[key] || 0));
   const goal = data.goal && data.goal.ok ? data.goal : null;
-  return '<section class="card board"><div class="card-head"><h3>Рейтинг</h3><div class="seg-ctl mini">' +
-    [['week', 'Неделя'], ['season', 'Сезон']].map(([k, l]) => '<button class="' + (mode === k ? 'on' : '') + '" data-act="bmode" data-v="' + k + '">' + l + '</button>').join('') + '</div></div>' +
+  return '<section class="card board"><div class="card-head"><h3>Рейтинг</h3>' + pmgSeg('bmode', mode, [['week', 'Неделя'], ['season', 'Сезон']], { cls: 'mini' }) + '</div>' +
     '<ol class="board-list">' + list.map((p, i) => {
       const eq = p.equipped || {};
       const r = rk[i];
@@ -669,7 +665,7 @@ function pmgPassInput(e) {
 function pmgCropModal() {
   if (!pmg.crop) return '';
   return '<div class="crop-modal" role="dialog" aria-label="Фото профиля"><div class="crop-box card"><h3>Подвинь и приблизь</h3>' +
-    '<div class="crop-stage"><img class="crop-img" src="' + pmg.crop.url + '" alt="" draggable="false"><span class="crop-mask"></span></div>' +
+    '<div class="crop-stage"><img class="crop-img" data-keep="style" src="' + pmg.crop.url + '" alt="" draggable="false"><span class="crop-mask"></span></div>' +
     '<input type="range" min="1" max="3" step="0.01" value="' + pmg.crop.z + '" data-act="crop-zoom" aria-label="Приближение">' +
     '<div class="row-btns"><button class="btn" data-act="crop-cancel">Отмена</button><button class="btn primary" data-act="crop-save"' + (pmg.busy ? ' disabled' : '') + '>' + (pmg.busy ? 'Сохраняю…' : 'Сохранить') + '</button></div>' +
     (pmg.cropError ? '<p class="err">' + pmgEsc(pmg.cropError) + '</p>' : '') + '</div></div>';
@@ -812,7 +808,7 @@ function pmgMaybeStreak() {
 // Очередь начислений: «+60» летит в полоску XP, сводка, новый уровень.
 function pmgPlayGains() {
   const st = pmg.game;
-  if (!st || !st.view || !(pmg.open || pmg.mode === 'page') || pmg.gainBusy || pmg.streakBusy) return;
+  if (!st || !st.view || !(pmg.open || pmg.mode === 'page') || pmg.gainBusy || pmg.streakBusy || pmg.newsDue) return;
   if (pmgMaybeStreak()) return;
   const seen = pmg.gainsSeen || 0;
   const fresh = (st.gains || []).filter((g) => g.t > seen);

@@ -7,11 +7,11 @@ const PMG_DAY = 86400000;
 const PMG_WEEKDAYS = ['воскресенье', 'понедельник', 'вторник', 'среда', 'четверг', 'пятница', 'суббота'];
 const PMG_WD_SHORT = ['вс', 'пн', 'вт', 'ср', 'чт', 'пт', 'сб'];
 const PMG_MONTHS = ['января', 'февраля', 'марта', 'апреля', 'мая', 'июня', 'июля', 'августа', 'сентября', 'октября', 'ноября', 'декабря'];
-const PMG_DEFAULT_SETTINGS = { threshold: 0.55, studentId: null, hwMode: 'assigned', notify: true, keepAlive: true, autoTab: true, theme: 'auto', bg: 'glyphs', fx: 'lite', v: 2 };
+const PMG_DEFAULT_SETTINGS = { threshold: 0.55, studentId: null, hwMode: 'assigned', notify: true, keepAlive: true, autoTab: true, theme: 'auto', fx: 'lite', v: 2 };
 const PMG_LOGO = '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="11.3" cy="10.3" r="4.1"/><path d="M15.4 6.4v9.2c0 3.6-2.4 5-4.6 5-1.6 0-2.8-.6-3.5-1.7"/></g></svg>';
 // Основные вкладки всегда на виду, редкие — под кнопкой «Ещё».
 const PMG_TABS = [['overview', 'Сводка'], ['homework', 'Домашка'], ['subjects', 'Предметы'], ['calendar', 'Календарь'], ['pass', 'Pass'], ['friends', 'Друзья'], ['profile', 'Профиль']];
-const PMG_TABS_MORE = [['absences', 'Пропуски'], ['finals', 'Итоги'], ['devices', 'Устройства']];
+const PMG_TABS_MORE = [['absences', 'Пропуски'], ['finals', 'Итоги'], ['devices', 'Устройства'], ['settings', 'Настройки']];
 const PMG_TABS_ALL = PMG_TABS.concat(PMG_TABS_MORE);
 
 const pmg = {
@@ -71,7 +71,8 @@ function pmgCurrentPeriod() {
   return ps.find((p) => p.id === pmg.periodId) || pmgPickPeriod(ps, new Date()) || null;
 }
 
-function pmgStats(period) { return pmgSubjectStats(pmg.data.marks, pmg.data.subjects, period, pmg.settings.threshold); }
+// Массивы из кэша общие на всю перерисовку: сортировать — только копию (slice).
+function pmgStats(period) { return pmgOnce('stats:' + (period ? period.id : ''), () => pmgSubjectStats(pmg.data.marks, pmg.data.subjects, period, pmg.settings.threshold)); }
 
 function pmgDaysLeft(period) {
   if (!period) return null;
@@ -81,8 +82,8 @@ function pmgDaysLeft(period) {
 }
 
 function pmgHomework() {
-  return pmgBuildHomework(pmg.data.lessons, { mode: pmg.settings.hwMode, done: pmg.done, overrides: pmg.overrides })
-    .concat(typeof pmgOwnHwList === 'function' ? pmgOwnHwList(pmg.ownHw, pmg.done) : []);
+  return pmgOnce('hw', () => pmgBuildHomework(pmg.data.lessons, { mode: pmg.settings.hwMode, done: pmg.done, overrides: pmg.overrides })
+    .concat(typeof pmgOwnHwList === 'function' ? pmgOwnHwList(pmg.ownHw, pmg.done) : []));
 }
 
 function pmgPeriodName(period) {
@@ -103,6 +104,7 @@ function pmgIcon(name) {
     sun: '<circle cx="12" cy="12" r="4" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>',
     moon: '<path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>',
     auto: '<circle cx="12" cy="12" r="8" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 4a8 8 0 0 1 0 16z" fill="currentColor"/>',
+    search: '<circle cx="11" cy="11" r="6.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M16 16l4.5 4.5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>',
     left: '<path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>',
     right: '<path d="M9 5l7 7-7 7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>',
     reload: '<path d="M4 4v6h6M20 20v-6h-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M19.5 9A8 8 0 0 0 5.6 6.6L4 10M4.5 15a8 8 0 0 0 13.9 2.4L20 14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>'
@@ -112,7 +114,7 @@ function pmgIcon(name) {
 
 // ---------- Отрисовка ----------
 
-// Фон: редкие контурные «учебные» значки, почти прозрачные, с лёгким параллаксом за мышкой.
+// Фон-награда из Pass: редкие контурные значки за карточками. Без надетого пака ничего не рисуем.
 const PMG_GLYPHS = {
   book: '<path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v15H6.5A2.5 2.5 0 0 0 4 20.5zM4 20.5A2.5 2.5 0 0 0 6.5 23H20v-5"/>',
   open: '<path d="M2 5h6a4 4 0 0 1 4 4v12a3 3 0 0 0-3-3H2zM22 5h-6a4 4 0 0 0-4 4v12a3 3 0 0 1 3-3h7z"/>',
@@ -144,88 +146,71 @@ const PMG_BG_PACKS = {
   chem: { book: 'flask', pi: 'drop', pencil: 'tube', x2: 'hex', ruler: 'tube', five: 'drop', globe: 'atom', square: 'hex', sigma: 'drop', cap: 'flask', open: 'hex', sqrt: 'tube' },
   formulas: { book: 'sigma', pencil: 'integral', atom: 'abc', ruler: 'sqrt', five: 'x2', globe: 'pi', square: 'integral', flask: 'abc', cap: 'sqrt', open: 'sigma' }
 };
-// [значок, x%, y%, размер, поворот, глубина]
+// [значок, x%, y%, размер, поворот]
 const PMG_GLYPH_LAYOUT = [
-  ['book', 6, 14, 30, -12, .6], ['pi', 22, 6, 22, 8, .3], ['pencil', 40, 18, 26, 20, .8], ['atom', 63, 9, 30, 0, .4],
-  ['x2', 84, 16, 22, -6, .7], ['ruler', 93, 38, 30, 15, .3], ['five', 74, 34, 20, 10, .9], ['globe', 52, 42, 28, 0, .5],
-  ['square', 12, 44, 28, -8, .8], ['sigma', 30, 60, 22, -10, .4], ['flask', 8, 76, 28, 6, .5], ['cap', 46, 74, 32, -4, .7],
-  ['open', 70, 64, 32, 6, .3], ['sqrt', 90, 82, 24, -12, .6], ['book', 60, 92, 24, 18, .9], ['pencil', 24, 90, 22, -30, .5],
-  ['pi', 96, 58, 18, 0, .8], ['five', 36, 34, 16, -14, .3]
+  ['book', 6, 14, 30, -12], ['pi', 22, 6, 22, 8], ['pencil', 40, 18, 26, 20], ['atom', 63, 9, 30, 0],
+  ['x2', 84, 16, 22, -6], ['ruler', 93, 38, 30, 15], ['five', 74, 34, 20, 10], ['globe', 52, 42, 28, 0],
+  ['square', 12, 44, 28, -8], ['sigma', 30, 60, 22, -10], ['flask', 8, 76, 28, 6], ['cap', 46, 74, 32, -4],
+  ['open', 70, 64, 32, 6], ['sqrt', 90, 82, 24, -12], ['book', 60, 92, 24, 18], ['pencil', 24, 90, 22, -30],
+  ['pi', 96, 58, 18, 0], ['five', 36, 34, 16, -14]
 ];
 function pmgBgfx() {
-  const pack = PMG_BG_PACKS[(pmg.profile && pmg.profile.equipped && pmg.profile.equipped.bgpack) || ''] || {};
-  return '<div class="bg-fx" aria-hidden="true">' + PMG_GLYPH_LAYOUT.map(([g0, x, y, size, rot, depth], i) => {
+  const pack = PMG_BG_PACKS[(pmg.profile && pmg.profile.equipped && pmg.profile.equipped.bgpack) || ''];
+  if (!pack) return '';
+  return '<div class="bg-fx" aria-hidden="true">' + PMG_GLYPH_LAYOUT.map(([g0, x, y, size, rot]) => {
     const g = pack[g0] || g0;
-    return '<span class="glyph" style="left:' + x + '%;top:' + y + '%;--d:' + depth + ';--r:' + rot + 'deg;--fd:' + (11 + (i % 5) * 2.3).toFixed(1) + 's;--fdl:-' + (i * 1.7).toFixed(1) + 's">' +
+    return '<span class="glyph" style="left:' + x + '%;top:' + y + '%;--r:' + rot + 'deg">' +
       '<svg viewBox="0 0 24 24" width="' + size + '" height="' + size + '">' + PMG_GLYPHS[g] + '</svg></span>';
   }).join('') + '</div>';
 }
 
-// quiet — перерисовка из-за фонового обновления: без анимаций появления.
-function pmgRender(keepScroll, quiet) {
+// Рисует экран. На странице меняется только то, что изменилось (см. dom.js).
+// keepScroll — не прокручивать к началу; quiet — первый раз появиться без анимаций (фоновое обновление).
+function pmgRender(keepScroll, quiet) { pmgFrame(() => pmgDraw(keepScroll, quiet)); }
+
+function pmgDraw(keepScroll, quiet) {
   const panel = pmgQ('.panel');
   if (!panel) return;
-  const oldSheet = pmgQ('.sheet');
-  const scroll = keepScroll && oldSheet ? oldSheet.scrollTop : 0;
-  const keepModal = pmgQ('.report-modal');
-  if (keepModal) keepModal.remove();
-  const oldTab = pmgQ('.tab.on');
-  if (oldTab) pmg.lastTabRect = { x: oldTab.offsetLeft, y: oldTab.offsetTop, w: oldTab.offsetWidth, h: oldTab.offsetHeight };
   if (!pmg.data) {
-    panel.innerHTML = pmgBgfx() + pmgHeader(null) + '<div class="state">' + pmgEmptyState() + '</div>';
+    pmgPatch(panel, pmgHeader(null) + pmgUpdateBar() + '<div class="state">' + pmgEmptyState() + '</div>');
     return;
   }
-  pmg.quietRender = !!quiet;
   const period = pmgCurrentPeriod();
-  const views = { overview: pmgOverview, pass: pmgPassView, friends: pmgFriendsView, profile: pmgProfileView, devices: pmgDevicesView, calendar: pmgCalendarView, homework: pmgHomeworkView, subjects: pmgSubjectsView, absences: pmgAbsencesView, finals: pmgFinalsView };
+  const views = { overview: pmgOverview, pass: pmgPassView, friends: pmgFriendsView, profile: pmgProfileView, devices: pmgDevicesView, calendar: pmgCalendarView, homework: pmgHomeworkView, subjects: pmgSubjectsView, absences: pmgAbsencesView, finals: pmgFinalsView, settings: pmgSettingsView };
+  const old = pmgQ('.sheet');
   const body = (views[pmg.tab] || pmgOverview)(period);
-  const overlays = [...panel.querySelectorAll('.lvl-up, .gains-card, .streak-scene')];
-  panel.innerHTML = pmgBgfx() + pmgHeader(period) + pmgXpLine() + pmgUpdateBar() +
-    '<div class="layout">' + pmgTabsNav() + '<main class="sheet' + (quiet ? ' quiet' : '') + ' tab-' + pmg.tab + '" tabindex="-1">' + body + '</main></div>' + pmgCropModal() +
-    (typeof pmgOwnHwForm === 'function' ? pmgOwnHwForm() + pmgPhotoViewer() : '');
+  pmgPatch(panel, pmgBgfx() + pmgHeader(period) + pmgXpLine() + pmgUpdateBar() +
+    '<div class="layout">' + pmgTabsNav() + '<main class="sheet' + (quiet ? ' quiet' : '') + ' tab-' + pmg.tab + '" data-k="' + pmg.tab + '-' + (period ? period.id : '') + '" data-keep="class" tabindex="-1">' + body + '</main></div>' + pmgCropModal() +
+    (typeof pmgOwnHwForm === 'function' ? pmgOwnHwForm() + pmgPhotoViewer() : ''));
   const sheet = pmgQ('.sheet');
-  if (scroll) sheet.scrollTop = scroll;
-  if (keepModal) panel.appendChild(keepModal);
-  overlays.forEach((o) => panel.appendChild(o));
-  pmgAfterRender(quiet);
+  if (sheet === old && !keepScroll) sheet.scrollTo({ top: 0, behavior: pmgReduced() ? 'auto' : 'smooth' });
+  pmgAfterRender(sheet !== old && !quiet);
 }
 
 // Вкладки: основные + «Ещё». Если открыта редкая вкладка, кнопка «Ещё» показывает её название.
 function pmgTabsNav() {
   const btn = ([k, l]) => '<button role="tab" class="tab' + (pmg.tab === k ? ' on' : '') + '" aria-selected="' + (pmg.tab === k) + '" data-act="tab" data-tab="' + k + '">' + l + '</button>';
   const rare = PMG_TABS_MORE.find(([k]) => k === pmg.tab);
-  const open = !!pmg.moreOpen;
-  return '<nav class="tabs" role="tablist"><span class="tab-sel" aria-hidden="true"></span>' + PMG_TABS.map(btn).join('') +
-    '<div class="tab-more' + (open ? ' open' : '') + '"><button class="tab more-btn' + (rare ? ' on' : '') + '" data-act="tab-more" aria-expanded="' + open + '">' + (rare ? rare[1] : 'Ещё') +
+  const open = !!pmg.moreOpen, fresh = pmgHasUpdate();
+  return '<nav class="tabs" role="tablist"><span class="tab-sel" data-keep="style" aria-hidden="true"></span>' + PMG_TABS.map(btn).join('') +
+    '<div class="tab-more' + (open ? ' open' : '') + '"><button class="tab more-btn' + (rare ? ' on' : '') + '" data-act="tab-more" aria-expanded="' + open + '">' + (rare ? rare[1] : 'Ещё') + (fresh ? '<i class="new-dot"></i>' : '') +
     '<svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path d="M6 9l6 6 6-6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg></button>' +
-    (open ? '<div class="more-menu" role="menu">' + PMG_TABS_MORE.map(([k, l]) => '<button role="menuitem" class="' + (pmg.tab === k ? 'on' : '') + '" data-act="tab" data-tab="' + k + '">' + l + '</button>').join('') + '</div>' : '') + '</div></nav>';
-}
-
-// Полоска «Вышло обновление»: скачать zip → распаковать поверх папки → перезапустить.
-function pmgUpdateBar() {
-  const u = pmg.update;
-  if (!u || !u.version) return '';
-  return '<div class="upd-bar' + (pmg.updOpen ? ' open' : '') + '"><div class="upd-row"><span class="upd-dot"></span><b>Вышел Gradely ' + pmgEsc(u.version) + '</b>' +
-    (u.notes ? '<span class="upd-notes">' + pmgEsc(u.notes) + '</span>' : '') +
-    '<button class="btn small primary" data-act="upd-get">Обновить</button></div>' +
-    (pmg.updOpen ? '<ol class="upd-steps"><li>Архив уже скачивается. Распакуй его <b>в ту же папку</b>, где лежит Gradely, с заменой файлов.</li>' +
-      '<li>Нажми кнопку ниже — Gradely перезапустится уже новым.</li></ol>' +
-      '<div class="upd-row"><button class="btn small primary" data-act="upd-reload">Я распаковал — перезапустить</button><button class="btn small" data-act="upd-get">Скачать ещё раз</button></div>' : '') + '</div>';
+    '<div class="more-wrap"' + (open ? '' : ' inert') + '><div class="more-menu" role="menu">' + PMG_TABS_MORE.map(([k, l]) => '<button role="menuitem" class="' + (pmg.tab === k ? 'on' : '') + '" data-act="tab" data-tab="' + k + '">' + l + (fresh && k === 'settings' ? '<i class="new-dot"></i>' : '') + '</button>').join('') + '</div></div></div></nav>';
 }
 
 // Индикатор активной вкладки переезжает со старого места на новое.
-function pmgTabSel() {
+function pmgTabSel(still) {
   const sel = pmgQ('.tab-sel'), on = pmgQ('.tab.on');
-  if (!sel || !on) return;
-  const to = { x: on.offsetLeft, y: on.offsetTop, w: on.offsetWidth, h: on.offsetHeight };
-  const from = pmg.lastTabRect;
-  const put = (r) => { sel.style.width = r.w + 'px'; sel.style.height = r.h + 'px'; sel.style.transform = 'translate(' + r.x + 'px,' + r.y + 'px)'; };
-  sel.style.transition = 'none';
-  put(from && !pmgReduced() ? from : to);
-  sel.offsetWidth;
-  sel.style.transition = '';
-  put(to);
-  on.classList.add('ink');
+  if (!sel || !on || !on.offsetWidth) return;
+  // «Ещё» лежит внутри своей обёртки — складываем отступы до самого меню
+  let x = 0, y = 0;
+  for (let n = on; n && n !== sel.offsetParent; n = n.offsetParent) { x += n.offsetLeft; y += n.offsetTop; }
+  const at = [x, y, on.offsetWidth, on.offsetHeight];
+  if (sel.pmgAt === at.join()) return;
+  if (!sel.pmgAt || still) { sel.style.transition = 'none'; requestAnimationFrame(() => requestAnimationFrame(() => { sel.style.transition = ''; })); }
+  sel.pmgAt = at.join();
+  sel.style.width = at[2] + 'px'; sel.style.height = at[3] + 'px';
+  sel.style.transform = 'translate(' + at[0] + 'px,' + at[1] + 'px)';
 }
 
 function pmgEmptyState() {
@@ -265,6 +250,7 @@ function pmgHeader(period) {
   const st = pmg.status;
   const th = pmg.settings.theme || 'auto';
   const thName = { auto: 'Тема: как в системе', light: 'Тема: светлая', dark: 'Тема: тёмная' }[th];
+  if (pmg.data) tools += '<button class="icon-btn" data-act="find" data-tip="Поиск · ' + (/Mac/.test(navigator.platform) ? '⌘K' : 'Ctrl+K') + '" aria-label="Поиск">' + pmgIcon('search') + '</button>';
   if (pmg.data) tools += '<button class="icon-btn" data-act="report" data-tip="Отчёт для родителей" aria-label="Отчёт для родителей">' + pmgIcon('report') + '</button>';
   tools += '<button class="icon-btn" data-act="theme-cycle" data-tip="' + thName + '. Нажми, чтобы сменить" aria-label="' + thName + '">' + pmgIcon(th === 'auto' ? 'auto' : th === 'light' ? 'sun' : 'moon') + '</button>';
   tools += '<button class="icon-btn' + (pmg.loading ? ' spin' : '') + '" data-act="refresh" data-tip="Обновить сейчас" aria-label="Обновить данные">' + pmgIcon('refresh') + '</button>';
@@ -296,11 +282,9 @@ function pmgOverview(period) {
   const checks = pmgUpcomingChecks(d.lessons, hw).slice(0, 5);
   const absN = d.absences.filter((a) => !period || pmgInPeriod(a, period)).length;
 
-  const write = !pmg.quietRender && !pmgReduced();
-
   let h = '<section class="hero">' +
-    '<div class="gauge-wrap">' + pmgGauge(avg, pmgRound(avg, pmg.settings.threshold), write) +
-    '<div class="hero-avg' + (write ? ' count' : '') + '" data-from="2" data-to="' + (avg || 0) + '" aria-label="Средний балл ' + pmgFmtAvg(avg) + '">' + pmgFmtAvg(avg) + '</div><div class="hero-cap">средний балл</div></div>' +
+    '<div class="gauge-wrap">' + pmgGauge(avg, pmgRound(avg, pmg.settings.threshold), true) +
+    '<div class="hero-avg" data-from="2" data-to="' + (avg || 0) + '" aria-label="Средний балл ' + pmgFmtAvg(avg) + '">' + pmgFmtAvg(avg) + '</div><div class="hero-cap">средний балл</div></div>' +
     '<div class="hero-text"><p class="lead">Средний балл ' + pmgEsc(pmgPeriodName(period)) + ', ' + marks.length + ' ' + pmgPlural(marks.length, ['оценка', 'оценки', 'оценок']) + '.</p>' +
     (daysLeft != null && period.kind === 'term' ? '<p>До конца четверти ' + daysLeft + ' ' + pmgPlural(daysLeft, ['день', 'дня', 'дней']) + '.</p>' : '') +
     pmgCompareLine(period) +
@@ -311,6 +295,8 @@ function pmgOverview(period) {
     '<button class="fact" data-act="tab" data-tab="absences"><b data-count-int="' + absN + '">' + absN + '</b><span>' + pmgPlural(absN, ['урок пропущен', 'урока пропущено', 'уроков пропущено']) + '</span></button>' +
     '<button class="fact report-fact" data-act="report"><i class="rf-ico">' + pmgIcon('report') + '</i><span>' + (daysLeft != null && daysLeft <= 7 && period.kind === 'term' ? 'Четверть заканчивается — сделай отчёт для родителей' : 'Отчёт для родителей') + '</span></button>' +
     '</div></section>';
+
+  h += pmgGoalsCard(stats, 'subject');
 
   h += '<div class="two">';
   h += '<section><h2>На что обратить внимание</h2>' + (tips.length ? '<ul class="tips">' + tips.map((t, ti) =>
@@ -334,7 +320,6 @@ function pmgOverview(period) {
     (s.trend > 0.15 ? '<span class="trend up" data-tip="Последние оценки выше прежних">↗</span>' : s.trend < -0.15 ? '<span class="trend down" data-tip="Последние оценки ниже прежних">↘</span>' : '<span class="trend"></span>') +
     '<span class="will">выйдет ' + pmgMarkChip(s.rounded) + '</span></button>').join('') + '</div></section>';
 
-  h += pmgSettingsBlock();
   return h;
 }
 
@@ -354,33 +339,6 @@ function pmgChecksList(checks) {
     const when = diff === 0 ? 'сегодня' : diff === 1 ? 'завтра' : 'через ' + diff + ' ' + pmgPlural(diff, ['день', 'дня', 'дней']);
     return '<li><span class="check-date"><b>' + c.date.getDate() + '</b>' + PMG_MONTHS[c.date.getMonth()].slice(0, 3) + '</span><span><b>' + pmgEsc(c.kind) + '</b>, ' + pmgEsc(c.subject) + '<small>' + pmgEsc(when) + (c.from === 'topic' ? ' · по теме урока' : ' · по домашке') + '</small></span></li>';
   }).join('') + '</ul>';
-}
-
-function pmgSettingsBlock() {
-  const th = pmg.settings.threshold;
-  return '<section class="settings card"><h2>Настройки</h2>' +
-    '<div class="seg-ctl" role="group" aria-label="Округление"><span>Пятёрка выходит от</span>' +
-    [[0.5, '4,50'], [0.55, '4,55'], [0.6, '4,60']].map(([t, l]) => '<button class="' + (Math.abs(th - t) < 1e-6 ? 'on' : '') + '" data-act="threshold" data-v="' + t + '">' + l + '</button>').join('') + '</div>' +
-    '<p class="muted">Так же и для других оценок: при 4,55 четвёрка выходит от 3,55, тройка от 2,55.</p>' +
-    '<div class="seg-ctl" role="group" aria-label="Уведомления"><span>Уведомлять о новых оценках и домашке</span>' +
-    [[true, 'Да'], [false, 'Нет']].map(([v, l]) => '<button class="' + (pmg.settings.notify === v ? 'on' : '') + '" data-act="notify" data-v="' + v + '">' + l + '</button>').join('') + '</div>' +
-    '<p class="muted">Gradely сам проверяет дневник каждые 20 минут, пока открыт браузер.</p>' +
-    '<div class="seg-ctl" role="group" aria-label="Напоминание"><span>Вечером напоминать про домашку на завтра</span>' +
-    [[true, 'Да'], [false, 'Нет']].map(([v, l]) => '<button class="' + ((pmg.settings.remind !== false) === v ? 'on' : '') + '" data-act="remind" data-v="' + v + '">' + l + '</button>').join('') + '</div>' +
-    '<p class="muted">В 19:00 на телефон придёт «на завтра осталось 3 задания», если что-то не отмечено. Нужны включённые уведомления в приложении на телефоне.</p>' +
-    '<div class="seg-ctl" role="group" aria-label="Тема"><span>Тема</span>' +
-    [['auto', 'Как в системе'], ['light', 'Светлая'], ['dark', 'Тёмная']].map(([v, l]) => '<button class="' + ((pmg.settings.theme || 'auto') === v ? 'on' : '') + '" data-act="theme" data-v="' + v + '">' + l + '</button>').join('') + '</div>' +
-    '<div class="seg-ctl" role="group" aria-label="Эффекты"><span>Эффекты</span>' +
-    [['lite', 'Лёгкие'], ['full', 'Все']].map(([v, l]) => '<button class="' + ((pmg.settings.fx || 'lite') === v ? 'on' : '') + '" data-act="fx" data-v="' + v + '">' + l + '</button>').join('') + '</div>' +
-    '<p class="muted">«Лёгкие» — без размытия, плавающих значков и бликов за курсором. Gradely так занимает в разы меньше памяти и не греет компьютер.</p>' +
-    '<div class="seg-ctl" role="group" aria-label="Фон"><span>Фон</span>' +
-    [['glyphs', 'Учебные значки'], ['none', 'Без фона']].map(([v, l]) => '<button class="' + ((pmg.settings.bg || 'glyphs') === v ? 'on' : '') + '" data-act="bg" data-v="' + v + '">' + l + '</button>').join('') + '</div>' +
-    '<div class="seg-ctl" role="group" aria-label="Не выходить из дневника"><span>Не выходить из дневника</span>' +
-    [[true, 'Да'], [false, 'Нет']].map(([v, l]) => '<button class="' + (pmg.settings.keepAlive === v ? 'on' : '') + '" data-act="keepalive" data-v="' + v + '">' + l + '</button>').join('') + '</div>' +
-    '<p class="muted">Каждые 4 минуты Gradely тихо обращается к дневнику, чтобы вход не сбрасывался из-за бездействия.</p>' +
-    '<div class="seg-ctl" role="group" aria-label="Сам открывать дневник"><span>Сам открывать дневник</span>' +
-    [[true, 'Да'], [false, 'Нет']].map(([v, l]) => '<button class="' + ((pmg.settings.autoTab !== false) === v ? 'on' : '') + '" data-act="autotab" data-v="' + v + '">' + l + '</button>').join('') + '</div>' +
-    '<p class="muted">Если данные не пришли, Gradely сам откроет дневник в фоновой вкладке, обновит его и закроет, когда получит оценки.</p></section>';
 }
 
 // ---- Календарь оценок ----
@@ -455,7 +413,7 @@ function pmgCalendarView() {
       ? '<span>В ' + PMG_MONTHS_PREP[mo] + ' <b>' + monthMarks.length + '</b> ' + pmgPlural(monthMarks.length, ['оценка', 'оценки', 'оценок']) + ', средний <b>' + pmgFmtAvg(mAvg) + '</b></span><span class="cal-dist">' + [5, 4, 3, 2].filter((k) => dist[k]).map((k) => '<span><i class="dot ' + pmgMarkClass(k) + '"></i>' + dist[k] + '</span>').join('') + '</span>'
       : '<span>В ' + PMG_MONTHS_PREP[mo] + ' оценок нет</span>') + '</div>' +
     '<div class="cal-wd" aria-hidden="true">' + ['пн', 'вт', 'ср', 'чт', 'пт', 'сб', 'вс'].map((w) => '<span>' + w + '</span>').join('') + '</div>' +
-    '<div class="cal-grid ' + dir + '" role="grid" aria-label="' + PMG_MONTHS_NOM[mo] + ' ' + y + '"><span class="cal-sel" aria-hidden="true"></span>' + cells + '</div>' +
+    '<div class="cal-grid ' + dir + '" data-k="cal-' + y + '-' + mo + '" data-keep="class" role="grid" aria-label="' + PMG_MONTHS_NOM[mo] + ' ' + y + '"><span class="cal-sel" data-keep="style" aria-hidden="true"></span>' + cells + '</div>' +
     '<div class="cal-legend"><span><i class="dot m5"></i>оценка</span><span><i class="abs-mark"></i>пропуск</span><span><i class="note-mark"></i>замечание</span><span><i class="final-mark"></i>итоговая</span><span><i class="hol-sw"></i>каникулы</span></div>' +
     '</section>';
   h += '<section class="cal-details card" aria-live="polite">' + pmgCalDetails(pmg.calDay, idx) + '</section></div>';
@@ -621,22 +579,22 @@ function pmgHomeworkView() {
   pmg.hwAnimate = false;
   // Сводка сверху: кольцо прогресса + переключатели
   const R = 22, C = 2 * Math.PI * R;
-  let h = '<div class="hw-root' + (enter ? ' hw-enter' : '') + '"><section class="hw-hero">' +
+  let h = '<div class="hw-root' + (enter ? ' hw-enter' : '') + '" data-k="hw-' + pmg.hwView + '"><section class="hw-hero">' +
     '<svg class="hw-ring" viewBox="0 0 56 56" aria-hidden="true"><circle class="ring-track" cx="28" cy="28" r="' + R + '"/><circle class="hw-ring-arc" cx="28" cy="28" r="' + R + '" stroke-dasharray="' + C.toFixed(1) + '" style="--c:' + C.toFixed(1) + ';--off:' + (C * (1 - pct)).toFixed(1) + '" transform="rotate(-90 28 28)"/></svg>' +
     '<div class="hw-hero-text"><p class="lead">' + (left ? 'Осталось сделать <b class="hw-left" data-count-int="' + left + '">' + left + '</b> ' + pmgPlural(left, ['задание', 'задания', 'заданий']) : 'Всё сделано. Можно отдыхать.') + '</p>' +
     '<p class="muted">Сделано ' + doneN + ' из ' + upcoming.length + ' на ближайшие недели' + (overdue.length ? ', ещё ' + overdue.length + ' ' + pmgPlural(overdue.length, ['просрочено', 'просрочено', 'просрочено']) : '') + '</p></div>' +
-    '<div class="hw-tools"><button class="btn small primary own-add" data-act="own-new">+ Своё задание</button><div class="seg-ctl sm" role="group" aria-label="Группировка">' + [['days', 'По дням'], ['subjects', 'По предметам']].map(([v, l]) => '<button class="' + (pmg.hwView === v ? 'on' : '') + '" data-act="hwview" data-v="' + v + '">' + l + '</button>').join('') + '</div></div></section>';
+    '<div class="hw-tools"><button class="btn small primary own-add" data-act="own-new">+ Своё задание</button>' + pmgSeg('hwview', pmg.hwView, [['days', 'По дням'], ['subjects', 'По предметам']], { cls: 'sm', aria: 'Группировка' }) + '</div></section>';
 
   // Лента дней: куда сдавать и сколько осталось
   if (pmg.hwView === 'days') {
     const days = [...new Set(upcoming.map((i) => i.due.getTime()))].sort((a, b) => a - b).slice(0, 10);
     if (days.length || overdue.length) {
-      h += '<nav class="day-strip" aria-label="Дни сдачи"><span class="strip-sel" aria-hidden="true"></span>' +
-        (overdue.length ? '<button class="ds-day late" data-act="hw-jump" data-v="overdue"><span class="ds-wd">долги</span><b>!</b><span class="ds-n">' + overdue.length + '</span></button>' : '') +
+      h += '<nav class="day-strip" aria-label="Дни сдачи"><span class="strip-sel" data-keep="style" aria-hidden="true"></span>' +
+        (overdue.length ? '<button class="ds-day late" data-keep="on" data-act="hw-jump" data-v="overdue"><span class="ds-wd">долги</span><b>!</b><span class="ds-n">' + overdue.length + '</span></button>' : '') +
         days.map((t) => {
           const d = new Date(t), n = upcoming.filter((i) => i.due.getTime() === t && !i.done).length;
           const label = t === today ? 'сег' : t === today + PMG_DAY ? 'завтра' : PMG_WD_SHORT[d.getDay()];
-          return '<button class="ds-day' + (n ? '' : ' clear') + '" data-act="hw-jump" data-v="' + t + '"><span class="ds-wd">' + label + '</span><b>' + d.getDate() + '</b><span class="ds-n">' + (n || '✓') + '</span></button>';
+          return '<button class="ds-day' + (n ? '' : ' clear') + '" data-keep="on" data-act="hw-jump" data-v="' + t + '"><span class="ds-wd">' + label + '</span><b>' + d.getDate() + '</b><span class="ds-n">' + (n || '✓') + '</span></button>';
         }).join('') + '</nav>';
     }
   }
@@ -645,7 +603,7 @@ function pmgHomeworkView() {
 
   let n = 0;
   const group = (id, title, list, opts) => '<section class="hwg' + (opts && opts.cls ? ' ' + opts.cls : '') + '" id="hwg-' + id + '" data-group="' + id + '">' + pmgHwGroupHead(title, list, opts) +
-    '<div class="hwg-list">' + list.sort(sortInGroup).map((i) => pmgHwCard(i, pmg.hwView, n++)).join('') + '</div></section>';
+    '<div class="hwg-list">' + list.slice().sort(sortInGroup).map((i) => pmgHwCard(i, pmg.hwView, n++)).join('') + '</div></section>';
 
   if (pmg.hwView === 'subjects') {
     const bySubj = new Map();
@@ -677,10 +635,8 @@ function pmgHomeworkView() {
     if (!days.length && !noDue.length && !overdue.length) h += '<p class="muted">Домашки на ближайшие недели не задано.</p>';
   }
 
-  h += '<div class="hw-foot"><button class="link" data-act="past">' + (pmg.showPast ? 'Скрыть прошедшие' : 'Показать прошедшие') + '</button></div>';
-  h += '<section class="settings card"><div class="seg-ctl" role="group" aria-label="Как указана домашка"><span>В дневнике задание стоит на уроке,</span>' +
-    [['assigned', 'где задали'], ['due', 'к которому сделать']].map(([v, l]) => '<button class="' + (pmg.settings.hwMode === v ? 'on' : '') + '" data-act="hwmode" data-v="' + v + '">' + l + '</button>').join('') + '</div>' +
-    '<p class="muted">Срок, написанный в самом задании («до 20 октября», «к пятнице», «к 23.10»), важнее этой настройки. Любое задание можно перенести.</p></section></div>';
+  h += '<div class="hw-foot"><button class="link" data-act="past">' + (pmg.showPast ? 'Скрыть прошедшие' : 'Показать прошедшие') + '</button><button class="link" data-act="tab" data-tab="settings">Сроки стоят неправильно?</button></div>';
+  h += '</div>';
   return h;
 }
 
@@ -741,9 +697,9 @@ function pmgHwStripSync(animate) {
   for (const g of groups) { if (g.getBoundingClientRect().top <= top) cur = g; }
   const id = cur ? cur.dataset.group : null;
   const btn = strip.querySelector('.ds-day[data-v="' + id + '"]') || strip.querySelector('.ds-day[data-v]');
-  strip.querySelectorAll('.ds-day').forEach((b) => b.classList.toggle('on', b === btn));
   const sel = strip.querySelector('.strip-sel');
-  if (!btn || !sel) return;
+  if (!btn || !sel || (animate && btn.classList.contains('on') && sel.style.opacity === '1')) return; // день тот же
+  strip.querySelectorAll('.ds-day').forEach((b) => b.classList.toggle('on', b === btn));
   sel.style.transition = animate && !pmgReduced() ? '' : 'none';
   sel.style.width = btn.offsetWidth + 'px';
   sel.style.height = btn.offsetHeight + 'px';
@@ -751,9 +707,33 @@ function pmgHwStripSync(animate) {
   sel.style.opacity = 1;
 }
 
+// ---- Цели по предметам ----
+// Хранятся в настройках ({ id предмета: оценка }), поэтому сами попадают и на телефон.
+function pmgGoals() { return pmg.settings.goals || {}; }
+
+// act — что делает нажатие: в расширении и на телефоне предмет открывается по-разному.
+function pmgGoalsCard(stats, act) {
+  const goals = pmgGoals(), th = pmg.settings.threshold, pos = (v) => (Math.max(0, Math.min(1, (v - 2) / 3)) * 100).toFixed(1) + '%';
+  const rows = Object.keys(goals).map((id) => ({ s: stats.find((x) => x.id === +id), goal: goals[id], id: +id }))
+    .map((r) => ({ ...r, s: r.s || { id: r.id, name: ((pmg.data.subjects || []).find((x) => x.id === r.id) || {}).name, values: [], avg: null } })).filter((r) => r.s.name)
+    .map((r) => ({ ...r, need: r.s.values.length ? pmgNeed(r.s.values, r.goal, th, 5) : null }))
+    .sort((a, b) => (b.need === 0 ? 0 : 1) - (a.need === 0 ? 0 : 1) || a.s.name.localeCompare(b.s.name, 'ru'));
+  if (!rows.length) return '';
+  const okN = rows.filter((r) => r.need === 0).length;
+  return '<section class="card goals-card" data-k="goals"><h2>Мои цели<small>' + okN + ' из ' + rows.length + ' выходит</small></h2><ul>' + rows.map(({ s, goal, need }) => {
+    let text = 'оценок пока нет';
+    if (need === 0) { const r = goal > 3 ? pmgReserve(s.values, goal, th, 3) : Infinity; text = r === 0 ? 'выходит, но одна тройка всё испортит' : r === Infinity ? 'выходит' : 'выходит, запас — ' + pmgCountWord(r, 3); }
+    else if (need === Infinity) text = 'пятёрками уже не дотянуть';
+    else if (need) text = 'нужно ещё ' + pmgCountWord(need, 5);
+    return '<li data-k="goal-' + s.id + '"><button class="goal-row' + (need === 0 ? ' ok' : '') + '" data-act="' + act + '" data-id="' + s.id + '" data-v="' + s.id + '"><span class="gl-name">' + pmgEsc(s.name) + '<small>' + text + '</small></span>' +
+      '<span class="gl-bar" aria-hidden="true"><i style="width:' + (s.avg == null ? '0%' : pos(s.avg)) + '"></i><em style="left:' + pos(goal - 1 + th) + '"></em></span>' +
+      '<span class="gl-avg">' + pmgFmtAvg(s.avg) + '</span>' + pmgMarkChip(goal, null, need === 0 ? '' : 'ghost') + '</button></li>';
+  }).join('') + '</ul></section>';
+}
+
 // ---- Предметы ----
 function pmgSubjectsView(period) {
-  const stats = pmgStats(period).sort((a, b) => a.name.localeCompare(b.name, 'ru'));
+  const stats = pmgStats(period).slice().sort((a, b) => a.name.localeCompare(b.name, 'ru'));
   if (!pmg.subjectId || !stats.find((s) => s.id === pmg.subjectId)) {
     const withMarks = stats.filter((s) => s.values.length);
     pmg.subjectId = (withMarks[0] || stats[0] || {}).id;
@@ -762,7 +742,7 @@ function pmgSubjectsView(period) {
   let h = '<div class="subj-layout"><div class="subj-list" aria-label="Предметы">' + stats.map((x) =>
     '<button class="subj-item' + (x.id === pmg.subjectId ? ' on' : '') + '" data-act="pick" data-id="' + x.id + '"><span>' + pmgEsc(x.name) + '</span><b class="' + pmgMarkClass(x.rounded) + '">' + pmgFmtAvg(x.avg) + '</b></button>').join('') + '</div>';
   h += '<label class="subj-select"><span class="sr">Предмет</span><select data-act="pick-sel">' + stats.map((x) => '<option value="' + x.id + '"' + (x.id === pmg.subjectId ? ' selected' : '') + '>' + pmgEsc(x.name) + ' — ' + pmgFmtAvg(x.avg) + '</option>').join('') + '</select></label>';
-  h += '<div class="subj-detail">' + (s ? pmgSubjectDetail(s, period) : '<p class="muted">Выбери предмет.</p>') + '</div></div>';
+  h += '<div class="subj-detail" data-k="subj-' + pmg.subjectId + '">' + (s ? pmgSubjectDetail(s, period) : '<p class="muted">Выбери предмет.</p>') + '</div></div>';
   return h;
 }
 
@@ -771,7 +751,7 @@ function pmgSubjectDetail(s, period) {
   const extra = pmg.whatIf[s.id] || [];
   const newAvg = pmgAvg(s.values.concat(extra));
   const newRound = pmgRound(newAvg, th);
-  const target = pmg.target[s.id] || (s.rounded && s.rounded < 5 ? s.rounded + 1 : 5);
+  const target = pmg.target[s.id] || pmgGoals()[s.id] || (s.rounded && s.rounded < 5 ? s.rounded + 1 : 5);
 
   let h = '<div class="detail-head">' + pmgRing(s.avg, s.rounded, 76) +
     '<div><h2 class="detail-title">' + pmgEsc(s.name) + '</h2><p>' + (s.values.length ? s.values.length + ' ' + pmgPlural(s.values.length, ['оценка', 'оценки', 'оценок']) + ' ' + pmgEsc(pmgPeriodName(period)) + ', выходит ' + pmgMarkChip(s.rounded) : 'Оценок ' + pmgEsc(pmgPeriodName(period)) + ' пока нет') + '</p></div></div>';
@@ -785,8 +765,7 @@ function pmgSubjectDetail(s, period) {
   h += '<section class="chart-box"><h3>Как менялся средний</h3>' + (pmg.mode === 'drawer' ? pmgLineChart(s.marks, extra, th, 520, 250) : pmgLineChart(s.marks, extra, th)) + '</section>';
 
   h += '<div class="two">';
-  h += '<section class="calc"><h3>Сколько нужно</h3><div class="seg-ctl" role="group" aria-label="Хочу оценку"><span>Хочу</span>' +
-    [3, 4, 5].map((t) => '<button class="' + (t === target ? 'on' : '') + '" data-act="target" data-v="' + t + '">' + t + '</button>').join('') + '</div>' +
+  h += '<section class="calc"><h3>Сколько нужно</h3>' + pmgSeg('target', target, [[3, '3'], [4, '4'], [5, '5']], { title: 'Хочу', aria: 'Хочу оценку' }) +
     '<p class="muted">Нужен средний от ' + pmgFmtAvg(target - 1 + th) + '.</p>';
   if (!s.values.length) {
     h += '<p class="muted">Нужна хотя бы одна оценка, чтобы что-то посчитать.</p>';
@@ -803,13 +782,14 @@ function pmgSubjectDetail(s, period) {
     }).filter(Boolean);
     h += opts.length ? '<p>Чтобы вышло «' + target + '», нужно получить:</p><ul class="calc-list">' + opts.join('<li class="or">или</li>') + '</ul>' : '<p class="muted">Только пятёрками до «' + target + '» не дотянуть.</p>';
   }
-  h += '</section>';
+  const goal = pmgGoals()[s.id];
+  h += '<button class="btn small goal-btn' + (goal === target ? ' on' : '') + '" data-act="goal" data-id="' + s.id + '" data-v="' + target + '">' + (goal === target ? '✓ Это моя цель' : goal ? 'Поменять цель на «' + target + '»' : 'Сделать целью') + '</button></section>';
 
   h += '<section class="whatif"><h3>Что если получить</h3><div class="add-row">' +
     [5, 4, 3, 2].map((m) => '<button class="add ' + pmgMarkClass(m) + '" data-act="add" data-v="' + m + '" aria-label="Добавить оценку ' + m + '">+' + m + '</button>').join('') + '</div>' +
     (extra.length ? '<div class="hyp-marks">' + extra.map((v, i) => '<button class="mark hypo ' + pmgMarkClass(v) + '" data-act="rm" data-i="' + i + '" aria-label="Убрать ' + v + '" data-tip="Убрать">' + v + '</button>').join('') +
       '<button class="link" data-act="reset">сбросить</button></div>' +
-      '<p class="whatif-res">Средний станет <b class="count" data-from="' + (s.avg || 0) + '" data-to="' + newAvg + '">' + pmgFmtAvg(newAvg) + '</b>, выйдет ' + pmgMarkChip(newRound, null, 'pop') + '</p>'
+      '<p class="whatif-res">Средний станет <b data-from="' + (s.avg || 0) + '" data-to="' + newAvg + '">' + pmgFmtAvg(newAvg) + '</b>, выйдет ' + pmgMarkChip(newRound, null, 'pop') + '</p>'
       : '<p class="muted">Нажми на оценку, и я покажу, как изменится средний.</p>') + '</section>';
   h += '</div>';
 
@@ -920,7 +900,8 @@ function pmgYearLabel(y) { return y + '/' + String(y + 1).slice(2); }
 function pmgNormName(n) { return (n || '').toLowerCase().replace(/\(.*?\)/g, '').replace(/[^а-яёa-z ]/g, '').trim(); }
 
 // Итоговые прошлого учебного года по предмету: { annual, terms: {code: value} }
-function pmgPrevYear() {
+function pmgPrevYear() { return pmgOnce('prev', pmgPrevYearMake); }
+function pmgPrevYearMake() {
   const d = pmg.data;
   const year = pmgPeriods().find((p) => p.kind === 'year');
   const cur = year ? year.from.getFullYear() : (new Date().getMonth() >= 8 ? new Date().getFullYear() : new Date().getFullYear() - 1);
@@ -967,91 +948,15 @@ function pmgCompareRows(period) {
 
 // ---------- Анимации ----------
 
-function pmgAfterRender(quiet) {
+// fresh — открылся новый экран: числа считаются от нуля.
+function pmgAfterRender(fresh) {
+  if (typeof pmgNewsMaybe === 'function') pmgNewsMaybe();
   pmgPassAfterRender();
+  pmgTabSel();
+  pmgSegPlace(pmgQ('.panel'));
   pmgCalPlace(false);
   pmgHwStripSync(false);
-  pmgTabSel();
-  requestAnimationFrame(pmgFxLoop);
-  if (!quiet && !pmgReduced()) {
-    pmg.root.querySelectorAll('[data-count-int]').forEach((el) => {
-      const to = +el.dataset.countInt;
-      if (!to) return;
-      const t0 = performance.now(), dur = Math.min(900, 300 + to * 25);
-      const step = (t) => { const k = Math.min(1, (t - t0) / dur), e = 1 - Math.pow(1 - k, 3); el.textContent = Math.round(to * e); if (k < 1) requestAnimationFrame(step); };
-      el.textContent = 0;
-      requestAnimationFrame(step);
-    });
-  }
-  if (pmgReduced()) return;
-  pmg.root.querySelectorAll('.count').forEach((el) => {
-    const from = parseFloat(el.dataset.from), to = parseFloat(el.dataset.to);
-    if (!isFinite(from) || !isFinite(to) || from === to) return;
-    el.classList.remove('count');
-    const t0 = performance.now(), dur = el.classList.contains('hero-avg') ? 1100 : 450;
-    const step = (t) => {
-      const k = Math.min(1, (t - t0) / dur), e = 1 - Math.pow(1 - k, 3);
-      el.textContent = pmgFmtAvg(from + (to - from) * e);
-      if (k < 1) requestAnimationFrame(step);
-    };
-    requestAnimationFrame(step);
-  });
-}
-
-
-// ---------- Живые эффекты ----------
-// Фон: два мягких пятна света плывут за курсором с запаздыванием, плюс «прожектор» под курсором.
-const pmgFxState = { tx: .5, ty: .5, x: .5, y: .5, raf: 0, active: false };
-
-function pmgFxLoop() {
-  const fx = pmgQ('.bg-fx');
-  const st = pmgFxState;
-  st.x += (st.tx - st.x) * 0.06;
-  st.y += (st.ty - st.y) * 0.06;
-  if (fx) { fx.style.setProperty('--px', (st.x - 0.5).toFixed(4)); fx.style.setProperty('--py', (st.y - 0.5).toFixed(4)); }
-  if (Math.abs(st.tx - st.x) + Math.abs(st.ty - st.y) > 0.001) st.raf = requestAnimationFrame(pmgFxLoop);
-  else st.raf = 0;
-}
-
-const PMG_GLARE = '.hero, .hw-hero, .abs-hero, .two > section, .card, .chart-box, .hwc, .lesson, .fact, .subj-row, .subj-list, .table-wrap, .day-strip';
-const PMG_TILT = '.fact, .hero, .hw-hero, .abs-hero';
-
-function pmgFxMove(e) {
-  if (pmgReduced() || pmg.settings.fx !== 'full') return;
-  const panel = pmgQ('.panel');
-  if (!panel) return;
-  const r = panel.getBoundingClientRect();
-  if (!r.width) return;
-  pmgFxState.tx = (e.clientX - r.left) / r.width;
-  pmgFxState.ty = (e.clientY - r.top) / r.height;
-  if (!pmgFxState.raf) pmgFxState.raf = requestAnimationFrame(pmgFxLoop);
-
-  // Блик на карточке под курсором и лёгкий наклон
-  const target = e.target.closest ? e.target.closest(PMG_GLARE) : null;
-  if (pmgFxState.card && pmgFxState.card !== target) { pmgFxState.card.style.removeProperty('--rx'); pmgFxState.card.style.removeProperty('--ry'); }
-  pmgFxState.card = target;
-  if (!target) return;
-  const b = target.getBoundingClientRect();
-  const px = (e.clientX - b.left) / b.width, py = (e.clientY - b.top) / b.height;
-  target.style.setProperty('--mx', (px * 100).toFixed(1) + '%');
-  target.style.setProperty('--my', (py * 100).toFixed(1) + '%');
-  if (target.matches(PMG_TILT)) {
-    const k = target.classList.contains('fact') ? 6 : 2.2;
-    target.style.setProperty('--rx', ((0.5 - py) * k).toFixed(2) + 'deg');
-    target.style.setProperty('--ry', ((px - 0.5) * k).toFixed(2) + 'deg');
-  }
-}
-
-function pmgFxLeave() {
-  pmgFxState.tx = .5; pmgFxState.ty = .5;
-  if (!pmgFxState.raf) pmgFxState.raf = requestAnimationFrame(pmgFxLoop);
-  if (pmgFxState.card) { pmgFxState.card.style.removeProperty('--rx'); pmgFxState.card.style.removeProperty('--ry'); pmgFxState.card = null; }
-}
-
-function pmgFxBind() {
-  pmg.root.addEventListener('pointermove', pmgFxMove, { passive: true });
-  pmg.root.addEventListener('pointerleave', pmgFxLeave, true);
-  if (pmg.mode === 'page') document.addEventListener('pointerleave', pmgFxLeave);
+  pmgCounts(pmgQ('.panel'), fresh);
 }
 
 // ---------- Действия ----------
@@ -1099,11 +1004,14 @@ async function pmgRefresh() {
 
 function pmgBind() {
   const r = pmg.root;
-  pmgFxBind();
   r.addEventListener('click', async (e) => {
     const t = e.target.closest('[data-act]');
     if (!t || t.tagName === 'INPUT' || t.tagName === 'SELECT') return;
     const act = t.dataset.act, v = t.dataset.v;
+    if (t.closest('.find')) pmgFindClose();
+    if (act === 'find') return pmgFindOpen();
+    if (act === 'find-upd') { pmg.tab = 'settings'; pmgRender(); return pmgUpdateAct('upd-check', t); }
+    if (act === 'hw-show') return pmgHwShow(t.dataset.key);
     if (act === 'launch') return pmg.open ? pmgClose() : pmgOpen();
     if (act === 'close') return pmgClose();
     if (act === 'report') return pmgOpenReport();
@@ -1112,8 +1020,7 @@ function pmgBind() {
     if (act === 'report-save') return pmgSaveReport();
     if (act === 'report-copy') return pmgCopyReport();
     if (act === 'refresh') return pmgRefresh();
-    if (act === 'upd-get') { chrome.runtime.sendMessage({ kind: 'pmg-update-download' }); pmg.updOpen = true; pmgRender(true, true); return; }
-    if (act === 'upd-reload') { chrome.runtime.sendMessage({ kind: 'pmg-reload' }); t.disabled = true; t.textContent = 'Перезапускаю…'; setTimeout(() => location.reload(), 1500); return; }
+    if (await pmgUpdateAct(act, t)) return;
     if (act === 'open-app') { chrome.runtime.sendMessage({ kind: 'pmg-open-app', tab: pmg.tab }); return; }
     if (act === 'tab-more') { pmg.moreOpen = !pmg.moreOpen; pmgRender(true, true); return; }
     if (act === 'tab') { pmg.tab = t.dataset.tab; pmg.moreOpen = false; if (pmg.tab === 'devices' && pmg.settings.bridge) pmgGameMsg('bridge-status'); if (pmg.tab === 'homework') pmg.hwAnimate = true; pmgNoteTab(); pmgRender(); if (pmg.mode === 'page') history.replaceState(null, '', '#' + pmg.tab); return; }
@@ -1134,19 +1041,23 @@ function pmgBind() {
     if (act === 'hwview') { pmg.hwView = v; pmg.hwAnimate = true; pmgRender(true); return; }
     if (act === 'cal-day') { pmgCalSelect(+v); return; }
     if (act === 'cal-month') { pmgCalShiftMonth(+v); return; }
-    if (act === 'cal-today') { const d = pmgToday(); pmg.calMonth = new Date(d.getFullYear(), d.getMonth(), 1).getTime(); pmg.calDay = d.getTime(); pmg.calDir = d.getTime() > pmg.calMonth ? 'from-right' : 'from-left'; pmgRender(true); return; }
+    if (act === 'cal-today') { const d = pmgToday(), m = new Date(d.getFullYear(), d.getMonth(), 1).getTime(); pmg.calDir = m > pmg.calMonth ? 'from-right' : 'from-left'; pmg.calMonth = m; pmg.calDay = d.getTime(); pmgRender(true); return; }
     if (act === 'move') { pmg.moving = t.dataset.key || null; pmgRender(true); const inp = pmgQ('.date-in'); if (inp) inp.focus(); return; }
-    if (act === 'move-reset') { delete pmg.overrides[t.dataset.key]; pmg.moving = null; await pmgStorageSet({ pmg_hw_due: pmg.overrides }); return; }
-    if (act === 'threshold') { pmg.settings.threshold = +v; await pmgSaveSettings(); return; }
-    if (act === 'theme') { pmg.settings.theme = v; pmgApplyTheme(); await pmgSaveSettings(); return; }
-    if (act === 'theme-cycle') { const order = ['auto', 'light', 'dark']; pmg.settings.theme = order[(order.indexOf(pmg.settings.theme || 'auto') + 1) % 3]; pmgApplyTheme(); await pmgSaveSettings(); return; }
-    if (act === 'bg') { pmg.settings.bg = v; pmgApplyTheme(); await pmgSaveSettings(); return; }
-    if (act === 'fx') { pmg.settings.fx = v; pmgApplyTheme(); await pmgSaveSettings(); return; }
-    if (act === 'keepalive') { pmg.settings.keepAlive = v === 'true'; await pmgSaveSettings(); return; }
-    if (act === 'autotab') { pmg.settings.autoTab = v === 'true'; await pmgSaveSettings(); return; }
-    if (act === 'notify') { pmg.settings.notify = v === 'true'; await pmgSaveSettings(); return; }
-    if (act === 'remind') { pmg.settings.remind = v === 'true'; await pmgSaveSettings(); return; }
-    if (act === 'hwmode') { pmg.settings.hwMode = v; await pmgSaveSettings(); return; }
+    if (act === 'move-reset') { delete pmg.overrides[t.dataset.key]; pmg.moving = null; pmgRender(true, true); await pmgStorageSet({ pmg_hw_due: pmg.overrides }); return; }
+    if (act === 'threshold') return pmgSet({ threshold: +v });
+    if (act === 'theme') return pmgSet({ theme: v });
+    if (act === 'theme-cycle') { const order = ['auto', 'light', 'dark']; return pmgSet({ theme: order[(order.indexOf(pmg.settings.theme || 'auto') + 1) % 3] }); }
+    if (act === 'fx') return pmgSet({ fx: v });
+    if (act === 'keepalive') return pmgSet({ keepAlive: v === 'true' });
+    if (act === 'autotab') return pmgSet({ autoTab: v === 'true' });
+    if (act === 'notify') return pmgSet({ notify: v === 'true' });
+    if (act === 'remind') return pmgSet({ remind: v === 'true' });
+    if (act === 'hwmode') return pmgSet({ hwMode: v });
+    if (act === 'goal') {
+      const goals = { ...pmgGoals() }, id = t.dataset.id;
+      if (goals[id] === +v) delete goals[id]; else goals[id] = +v;
+      return pmgSet({ goals });
+    }
     if (await pmgOwnHwAct(act, t)) return;
     if (await pmgDevicesAct(act, t)) return;
     if (await pmgProfileAct(act, t)) return;
@@ -1155,8 +1066,13 @@ function pmgBind() {
   });
   r.addEventListener('input', pmgPassInput);
   r.addEventListener('keydown', pmgCalKeys);
-  r.addEventListener('scroll', (e) => { if (e.target.classList && e.target.classList.contains('sheet') && pmg.tab === 'homework') pmgHwStripSync(true); }, true);
-  window.addEventListener('resize', () => pmgCalPlace(false));
+  // Прокрутка и размер окна меняются десятки раз в секунду — пересчитываем не чаще кадра
+  const perFrame = (fn) => { let on = false; return () => { if (on) return; on = true; requestAnimationFrame(() => { on = false; fn(); }); }; };
+  const strip = perFrame(() => { if (pmg.tab === 'homework') pmgHwStripSync(true); });
+  r.addEventListener('scroll', (e) => { if (pmg.tab === 'homework' && e.target.classList && e.target.classList.contains('sheet')) strip(); }, { capture: true, passive: true });
+  const place = () => { if (!pmg.open && pmg.mode !== 'page') return; const p = pmgQ('.panel'); if (p) { pmgTabSel(true); pmgSegPlace(p, true); pmgCalPlace(false); } };
+  window.addEventListener('resize', perFrame(place));
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(place);
   r.addEventListener('change', async (e) => {
     const t = e.target, act = t.dataset.act;
     if (await pmgPassChange(e)) return;
@@ -1175,6 +1091,7 @@ function pmgBind() {
       const [y, m, d] = t.value.split('-').map(Number);
       pmg.overrides[t.dataset.key] = new Date(y, m - 1, d).getTime();
       pmg.moving = null;
+      pmgRender(true, true);
       await pmgStorageSet({ pmg_hw_due: pmg.overrides });
     }
   });
@@ -1203,7 +1120,9 @@ function pmgBind() {
     if (c.pmg_cloud_at) { pmg.cloudAt = c.pmg_cloud_at.newValue || null; }
     if (c.pmg_own_hw) { pmg.ownHw = c.pmg_own_hw.newValue || {}; if (pmg.tab === 'homework' || pmg.tab === 'overview') changed = true; }
     if (c.pmg_hw_photos) { pmg.hwPhotos = c.pmg_hw_photos.newValue || {}; if (pmg.tab === 'homework') changed = true; }
-    if (c.pmg_settings) { pmg.settings = { ...PMG_DEFAULT_SETTINGS, ...c.pmg_settings.newValue }; pmgApplyTheme(); changed = true; }
+    if (c.pmg_update_at) pmg.updateAt = c.pmg_update_at.newValue || null;
+    // Своё изменение уже на экране — второй раз не рисуем
+    if (c.pmg_settings && JSON.stringify(c.pmg_settings.newValue) !== JSON.stringify(pmg.settings)) { pmg.settings = { ...PMG_DEFAULT_SETTINGS, ...c.pmg_settings.newValue }; pmgApplyTheme(); changed = true; }
     if (c.pmg_hw_due) { pmg.overrides = c.pmg_hw_due.newValue || {}; changed = true; }
     if (c.pmg_done) {
       pmg.done = c.pmg_done.newValue || {};
@@ -1242,6 +1161,8 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden && pm
 function pmgOpen() {
   pmg.open = true;
   pmg.hwAnimate = true;
+  clearTimeout(pmg.closeTimer);
+  pmgQ('.panel').classList.remove('closing');
   pmgQ('.panel').hidden = false;
   pmgQ('.launcher').setAttribute('aria-expanded', 'true');
   pmgQ('.launcher').classList.add('hide');
@@ -1254,9 +1175,10 @@ function pmgOpen() {
 
 function pmgClose() {
   pmg.open = false;
-  pmgQ('.panel').hidden = true;
+  const panel = pmgQ('.panel');
+  panel.classList.add('closing');
   // Закрытая панель не держит в памяти свою разметку: при открытии всё нарисуется заново
-  pmgQ('.panel').innerHTML = '';
+  pmg.closeTimer = setTimeout(() => { panel.hidden = true; panel.classList.remove('closing'); panel.textContent = ''; }, pmgReduced() ? 0 : 200);
   pmgQ('.tip').hidden = true;
   pmgQ('.launcher').setAttribute('aria-expanded', 'false');
   pmgQ('.launcher').classList.remove('hide');
@@ -1264,7 +1186,8 @@ function pmgClose() {
   pmgStorageSet({ pmg_drawer: false });
 }
 
-function pmgLauncherUpdate() {
+function pmgLauncherUpdate() { pmgFrame(pmgLauncherDraw); }
+function pmgLauncherDraw() {
   const l = pmgQ('.launcher');
   if (!l || !pmg.data) return;
   const per = pmgCurrentPeriod();
@@ -1280,14 +1203,13 @@ function pmgApplyTheme() {
   if (!el) return;
   const t = pmg.settings.theme || 'auto';
   if (t === 'auto') delete el.dataset.theme; else el.dataset.theme = t;
-  el.dataset.bg = pmg.settings.bg || 'glyphs';
   el.dataset.fx = pmg.settings.fx || 'lite';
   const eq = (pmg.profile && pmg.profile.equipped) || {};
   if (eq.theme && eq.theme !== 'default') el.dataset.accent = eq.theme; else delete el.dataset.accent;
 }
 
 async function pmgLoadState() {
-  const s = await pmgStorageGet(['pmg_cache', 'pmg_settings', 'pmg_done', 'pmg_hw_due', 'pmg_status', 'pmg_drawer', 'pmg_game', 'pmg_profile', 'pmg_groups', 'pmg_boards', 'pmg_update', 'pmg_cloud_at', 'pmg_own_hw', 'pmg_hw_photos', 'pmg_devices', 'pmg_bridge']);
+  const s = await pmgStorageGet(['pmg_cache', 'pmg_settings', 'pmg_done', 'pmg_hw_due', 'pmg_status', 'pmg_drawer', 'pmg_game', 'pmg_profile', 'pmg_groups', 'pmg_boards', 'pmg_update', 'pmg_cloud_at', 'pmg_own_hw', 'pmg_hw_photos', 'pmg_devices', 'pmg_bridge', 'pmg_seen_ver', 'pmg_upd_snooze', 'pmg_upd_try', 'pmg_update_at']);
   pmg.bridge = s.pmg_bridge || null;
   pmg.devices = s.pmg_devices || null;
   pmg.ownHw = s.pmg_own_hw || {};
@@ -1302,6 +1224,7 @@ async function pmgLoadState() {
   pmg.overrides = s.pmg_hw_due || {};
   pmg.status = s.pmg_status || null;
   if (s.pmg_cache && s.pmg_cache.student) pmg.data = pmgRevive(s.pmg_cache);
+  pmgUpdateState(s);
   pmgApplyTheme();
   return s;
 }
@@ -1314,6 +1237,21 @@ function pmgFontsCss() {
   return [400, 600, 700].map((w) => f('onest-cyrillic-' + w + '.woff2', w, CYR) + f('onest-latin-' + w + '.woff2', w, LAT)).join('') +
     // Пиксельный шрифт — без цифр: в нём «5» похожа на «S». Цифры сами берутся из обычного шрифта.
     [400, 700].map((w) => px('pixelify-cyrillic-' + w + '.woff2', w, CYR) + px('pixelify-latin-' + w + '.woff2', w, LAT.replace('U+0000-00FF', 'U+0000-002F,U+003A-00FF'))).join('');
+}
+
+const pmgIsFindKey = (e) => (e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.code === 'KeyK' && !!pmg.data;
+
+// Escape закрывает верхнее окно. true — было что закрывать.
+function pmgBack() {
+  if (pmgQ('.find:not(.out)')) pmgFindClose();
+  else if (pmgQ('.news:not(.out)')) pmgNewsClose();
+  else if (pmgQ('.streak-scene')) pmgStreakClose();
+  else if (pmgQ('.lvl-up')) pmgLevelClose();
+  else if (pmgQ('.gains-card')) pmgGainsClose();
+  else if (pmgQ('.report-modal')) pmgCloseReport();
+  else if (pmg.crop || pmg.phView || pmg.ownForm || pmg.moreOpen) { if (pmg.crop) pmg.crop = null; else if (pmg.phView) pmg.phView = null; else if (pmg.ownForm) pmg.ownForm = null; else pmg.moreOpen = false; pmgRender(true, true); }
+  else return false;
+  return true;
 }
 
 // Боковая панель на сайте дневника.
@@ -1340,9 +1278,9 @@ async function pmgMountDrawer() {
   pmgLauncherUpdate();
   if (s.pmg_drawer) pmgOpen();
   document.addEventListener('keydown', (e) => {
-    if (e.key !== 'Escape' || !pmg.open || !e.composedPath().includes(host)) return;
-    if (pmgQ('.streak-scene')) pmgStreakClose(); else if (pmgQ('.lvl-up')) pmgLevelClose(); else if (pmgQ('.gains-card')) pmgGainsClose(); else if (pmg.crop) { pmg.crop = null; pmgRender(true, true); }
-    else if (pmgQ('.report-modal')) pmgCloseReport(); else pmgClose();
+    if (!pmg.open || !e.composedPath().includes(host)) return;
+    if (pmgIsFindKey(e)) { e.preventDefault(); pmgFindOpen(); }
+    else if (e.key === 'Escape' && !pmgBack()) pmgClose();
   });
 }
 
@@ -1365,7 +1303,7 @@ async function pmgMountPage(container) {
   pmgGameMsg('login');
   pmgPassPoll();
   pmgNoteTab();
-  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') { if (pmgQ('.streak-scene')) pmgStreakClose(); else if (pmgQ('.lvl-up')) pmgLevelClose(); else if (pmgQ('.gains-card')) pmgGainsClose(); else if (pmg.crop) { pmg.crop = null; pmgRender(true, true); } } });
+  document.addEventListener('keydown', (e) => { if (pmgIsFindKey(e)) { e.preventDefault(); pmgFindOpen(); } else if (e.key === 'Escape') pmgBack(); });
   if (pmg.openReportOnLoad && pmg.data) pmgOpenReport('term');
   window.addEventListener('hashchange', () => { const k = location.hash.slice(1); if (PMG_TABS_ALL.some(([x]) => x === k) && k !== pmg.tab) { pmg.tab = k; pmgRender(); } });
   // Если данных нет или они старые — просим фон обновить
