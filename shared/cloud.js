@@ -89,9 +89,11 @@ async function pmgCloudSync() {
 }
 
 // Расширение → сервер: снимок дневника (оценки, домашка, расписание).
+// Если вход потерялся, новый пустой аккаунт сам не создаётся: иначе старые устройства остались бы в прежнем.
 async function pmgCloudPushSnapshot(data) {
   if (!data) return { ok: false };
-  const r = await pmgRpc('push_snapshot', { p_data: data }, true);
+  const { pmg_auth_lost: lost } = await chrome.storage.local.get('pmg_auth_lost');
+  const r = await pmgRpc('push_snapshot', { p_data: data }, !lost);
   await chrome.storage.local.set({ pmg_cloud_pushed: Date.now() });
   return r;
 }
@@ -104,20 +106,38 @@ async function pmgCloudPullSnapshot() {
   return { ok: true, at: r.updated_at };
 }
 
-async function pmgPairCode() {
-  const r = await pmgRpc('create_pair_code', {}, true);
-  return r;
+// Одноразовый код для ещё одного устройства. Показать его может любое подключённое: и компьютер, и телефон.
+// create — завести аккаунт, если его ещё нет (первое подключение с компьютера).
+async function pmgPairCode(create) {
+  return pmgRpc('create_pair_code', {}, !!create);
 }
 
-// Телефон: войти в аккаунт компьютера по коду.
+// Что относится к прежнему аккаунту этого устройства. Галочки, входы и своя домашка остаются и сложатся с общими.
+const PMG_ACCOUNT_KEYS = ['pmg_profile', 'pmg_groups', 'pmg_boards', 'pmg_game', 'pmg_quests', 'pmg_wquests', 'pmg_seed', 'pmg_mark_seen', 'pmg_hw_photos',
+  'pmg_hw_due', 'pmg_streak_anim', 'pmg_remind', 'pmg_photo_path', 'pmg_devices', 'pmg_cloud_base', 'pmg_cloud_at', 'pmg_auth_lost'];
+
+// Войти по коду в аккаунт другого устройства. Профиль, настройки и кристаллы берутся оттуда:
+// пустой профиль этого устройства не должен затереть настоящий. Пока вход меняется, обмен с сервером ждёт.
 async function pmgPairClaim(code) {
+  while (pmgCloudBusy) await pmgCloudBusy.catch(() => {});
+  pmgCloudBusy = pmgPairClaimOnce(code);
+  try { return await pmgCloudBusy; } finally { pmgCloudBusy = null; }
+}
+async function pmgPairClaimOnce(code) {
+  code = String(code || '').toUpperCase().replace(/[^A-Z0-9]/g, ''); // набранный руками и из QR — в одном виде
   const res = await pmgSbRequest('/functions/v1/pair', {
     method: 'POST', headers: { apikey: PMG_SB_KEY, 'Content-Type': 'application/json' }, body: JSON.stringify({ code })
   });
   let body = null; try { body = await res.json(); } catch (_) { /* пусто */ }
   if (!body || !body.ok) return { ok: false, error: (body && body.error) || ('HTTP ' + res.status) };
-  const s = body.session;
-  await chrome.storage.local.set({ [PMG_AUTH_KEY]: { access_token: s.access_token, refresh_token: s.refresh_token, expires_at: s.expires_at, user_id: s.user_id } });
+  const s = body.session, st = (await chrome.storage.local.get('pmg_settings')).pmg_settings || {};
+  await chrome.storage.local.remove(PMG_ACCOUNT_KEYS);
+  await chrome.storage.local.set({
+    [PMG_AUTH_KEY]: { access_token: s.access_token, refresh_token: s.refresh_token, expires_at: s.expires_at, user_id: s.user_id },
+    pmg_settings: { ...st, cloud: true },
+    // Здешние настройки считаем уже отправленными — тогда придут общие, а не наоборот
+    pmg_cloud_base: { maps: {}, lww: { settings: { v: pmgCloudSettings({ ...st, cloud: true }), t: 0 } }, seed: null }
+  });
   return { ok: true };
 }
 

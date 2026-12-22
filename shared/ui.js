@@ -122,7 +122,9 @@ function pmgDraw(keepScroll, quiet) {
   const panel = pmgQ('.panel');
   if (!panel) return;
   if (!pmg.data) {
-    pmgPatch(panel, pmgHeader(null) + pmgUpdateBar() + '<div class="state">' + pmgEmptyState() + '</div>');
+    pmgPatch(panel, pmgHeader(null) + pmgUpdateBar() + '<div class="state">' + pmgEmptyState() + '</div>' +
+      // Только что поставили Gradely: профиль с телефона можно забрать сразу, не дожидаясь входа в дневник
+      (!PMG_IS_WEB && !pmg.loading && pmg.status && pmg.status.error === 'auth' ? '<div class="state-join">' + pmgJoinDevCard() + '</div>' : ''));
     return;
   }
   const period = pmgCurrentPeriod();
@@ -1017,6 +1019,7 @@ function pmgBind() {
   });
   r.addEventListener('input', pmgPassInput);
   r.addEventListener('keydown', pmgCalKeys);
+  r.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.dataset && e.target.dataset.act === 'dev-code') { const b = pmgQ('[data-act="hl-join"]'); if (b) b.click(); } });
   // Прокрутка и размер окна меняются десятки раз в секунду — пересчитываем не чаще кадра
   const perFrame = (fn) => { let on = false; return () => { if (on) return; on = true; requestAnimationFrame(() => { on = false; fn(); }); }; };
   const strip = perFrame(() => { if (pmg.tab === 'homework') pmgHwStripSync(true); });
@@ -1068,6 +1071,7 @@ function pmgBind() {
     if (c.pmg_status) { pmg.status = c.pmg_status.newValue; changed = true; }
     if (c.pmg_update) { pmg.update = c.pmg_update.newValue || null; changed = true; }
     if (c.pmg_bridge) { pmg.bridge = c.pmg_bridge.newValue || null; if (pmg.tab === 'devices') changed = true; }
+    if ('pmg_auth_lost' in c) { pmg.authLost = !!c.pmg_auth_lost.newValue; if (pmg.tab === 'devices') changed = true; }
     if (c.pmg_devices) { pmg.devices = c.pmg_devices.newValue || null; if (pmg.tab === 'devices') changed = true; }
     if (c.pmg_cloud_at) { pmg.cloudAt = c.pmg_cloud_at.newValue || null; }
     if (c.pmg_own_hw) { pmg.ownHw = c.pmg_own_hw.newValue || {}; if (pmg.tab === 'homework' || pmg.tab === 'overview') changed = true; }
@@ -1161,9 +1165,10 @@ function pmgApplyTheme() {
 }
 
 async function pmgLoadState() {
-  const s = await pmgStorageGet(['pmg_cache', 'pmg_settings', 'pmg_done', 'pmg_hw_due', 'pmg_status', 'pmg_drawer', 'pmg_game', 'pmg_profile', 'pmg_groups', 'pmg_boards', 'pmg_update', 'pmg_cloud_at', 'pmg_own_hw', 'pmg_hw_photos', 'pmg_devices', 'pmg_bridge', 'pmg_seen_ver', 'pmg_upd_snooze', 'pmg_upd_try', 'pmg_update_at']);
+  const s = await pmgStorageGet(['pmg_cache', 'pmg_settings', 'pmg_done', 'pmg_hw_due', 'pmg_status', 'pmg_drawer', 'pmg_game', 'pmg_profile', 'pmg_groups', 'pmg_boards', 'pmg_update', 'pmg_cloud_at', 'pmg_own_hw', 'pmg_hw_photos', 'pmg_devices', 'pmg_auth_lost', 'pmg_bridge', 'pmg_seen_ver', 'pmg_upd_snooze', 'pmg_upd_try', 'pmg_update_at']);
   pmg.bridge = s.pmg_bridge || null;
   pmg.devices = s.pmg_devices || null;
+  pmg.authLost = !!s.pmg_auth_lost;
   pmg.ownHw = s.pmg_own_hw || {};
   pmg.hwPhotos = s.pmg_hw_photos || {};
   pmg.update = s.pmg_update || null;

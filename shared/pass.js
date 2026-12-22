@@ -50,9 +50,9 @@ function pmgFmtXp(n) { return String(Math.round(n || 0)).replace(/\B(?=(\d{3})+(
 function pmgErrText(e) {
   return ({
     not_found: 'Такого кода нет. Проверь буквы и цифры.', closed: 'Создатель закрыл вступление в эту группу.', full: 'В группе уже 30 человек.',
-    too_many_groups: 'Можно состоять максимум в 3 группах.', student_taken: 'На этого ученика уже есть профиль Gradely на другом компьютере.',
+    too_many_groups: 'Можно состоять максимум в 3 группах.', student_taken: 'У этого ученика уже есть профиль Gradely. Открой его здесь: возьми код на своём устройстве и введи его во вкладке «Устройства».',
     owner_must_transfer: 'Сначала передай роль создателя другому участнику.', forbidden: 'Это может только создатель группы.', too_many_helpers: 'Помощников может быть не больше двух.',
-    signed_out: 'Вход в Gradely потерялся. Начни сезон заново.', off: 'Этот игрок выключил «Подбодрить».'
+    signed_out: 'Вход в Gradely потерялся. Возьми код на другом своём устройстве и введи его во вкладке «Устройства».', bad_code: 'Код не подошёл. Он срабатывает один раз и живёт 10 минут. Возьми новый.', off: 'Этот игрок выключил «Подбодрить».'
   })[e] || ('Не получилось: ' + e);
 }
 
@@ -298,7 +298,8 @@ function pmgStartView() {
     '<ul class="ob-points"><li>Никаких паролей: вход создаётся сам, анонимно.</li><li>На сервер уходят только очки — без предметов, оценок, домашки и ФИО.</li><li>Удалить все свои данные можно одной кнопкой.</li></ul>' +
     '<label class="field"><span>Твой ник в группе</span><input class="in" data-act="nick-in" maxlength="16" placeholder="от 3 до 16 символов" value="' + pmgEsc(pmg.nickDraft != null ? pmg.nickDraft : first) + '"></label>' +
     (pmg.obError ? '<p class="err">' + pmgEsc(pmg.obError) + '</p>' : '') +
-    '<button class="btn primary big" data-act="start-season"' + (pmg.busy ? ' disabled' : '') + '>' + (pmg.busy ? 'Создаю профиль…' : 'Начать сезон') + '</button></section>';
+    '<button class="btn primary big" data-act="start-season"' + (pmg.busy ? ' disabled' : '') + '>' + (pmg.busy ? 'Создаю профиль…' : 'Начать сезон') + '</button>' +
+    (PMG_IS_WEB ? '' : '<button class="link ob-have" data-act="tab" data-tab="devices">Уже есть профиль на другом устройстве? Введи код</button>') + '</section>';
 }
 
 function pmgJoinView() {
@@ -684,6 +685,7 @@ async function pmgPassChange(e) {
 function pmgPassInput(e) {
   const t = e.target;
   if (t.dataset.act === 'crop-zoom' && pmg.crop) { pmg.crop.z = +t.value; pmgCropApply(); }
+  if (t.dataset.act === 'dev-code') { let x = t.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8); if (x.length > 4) x = x.slice(0, 4) + '-' + x.slice(4); t.value = x; pmg.joinCode = x; }
   if (t.dataset.act === 'code-in') { const p = t.selectionStart; t.value = t.value.toUpperCase(); t.setSelectionRange(p, p); }
 }
 

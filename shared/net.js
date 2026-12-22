@@ -50,9 +50,16 @@ async function pmgSbFetch(path, opts) {
   return body;
 }
 
+// Вход потерян, только если сервер прямо сказал, что его больше нет. Перегрузка сервера, обрыв или
+// чужая страница с ошибкой — не повод забывать аккаунт: без него пропадут профиль и подключённые устройства.
+function pmgAuthGone(e) {
+  if (!e || ![400, 401, 403, 404].includes(e.status) || !e.body || typeof e.body !== 'object') return false;
+  return /refresh_token|refresh token|invalid_grant|session_not_found|session_expired|user_not_found|user_banned/i.test(JSON.stringify(e.body));
+}
+
 function pmgSaveAuth(s) {
   const auth = { access_token: s.access_token, refresh_token: s.refresh_token, expires_at: s.expires_at || Math.floor(Date.now() / 1000) + (s.expires_in || 3600), user_id: s.user && s.user.id };
-  return chrome.storage.local.set({ [PMG_AUTH_KEY]: auth }).then(() => auth);
+  return chrome.storage.local.set({ [PMG_AUTH_KEY]: auth }).then(() => chrome.storage.local.remove('pmg_auth_lost')).then(() => auth);
 }
 
 // Действующий токен: берём сохранённый, при необходимости обновляем. create — создать анонимный вход, если его нет.
@@ -65,8 +72,10 @@ async function pmgSession(create) {
       try {
         return await pmgSaveAuth(await pmgSbFetch('/auth/v1/token?grant_type=refresh_token', { json: { refresh_token: st.refresh_token } }));
       } catch (e) {
-        if (e.status && e.status < 500) { await chrome.storage.local.remove(PMG_AUTH_KEY); if (!create) throw new Error('signed_out'); }
-        else throw e;
+        if (!pmgAuthGone(e)) throw e;
+        await chrome.storage.local.set({ pmg_auth_lost: Date.now() });
+        await chrome.storage.local.remove(PMG_AUTH_KEY);
+        if (!create) throw new Error('signed_out');
       }
     }
     if (!create) throw new Error('signed_out');

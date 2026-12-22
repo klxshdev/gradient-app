@@ -29,6 +29,8 @@ async function pmgWebMessage(msg) {
       return { ok: true };
     }
     case 'devices': { const r = await pmgDevicesSync('web'); await pmgWebLoad(); return r; }
+    // Телефон тоже может подключить ещё одно устройство. Снимок дневника не трогаем: у компьютера он свежее.
+    case 'pair-code': { await pmgCloudSync().catch(() => {}); return pmgPairCode(false).catch((e) => ({ ok: false, error: String(e.message || e) })); }
     case 'device-revoke': { const r = await pmgDeviceRevoke(msg.id); await pmgWebLoad(); return r; }
     case 'cloud-sync': await (web.syncP || pmgWebSync()); return { ok: true };
     case 'hw-photo-upload': return { ok: true, path: await pmgHwPhotoUpload(msg.dataUrl) };
@@ -78,9 +80,9 @@ async function pmgWebSyncOnce() {
     if (r.pull && !r.pull.ok && r.pull.error !== 'no_snapshot') web.syncErr = r.pull.error;
     if (r.pull && r.pull.error === 'no_snapshot') web.noSnapshot = true; else if (r.pull && r.pull.ok) web.noSnapshot = false;
     if (r.state && r.state.ok === false) web.syncErr = r.state.error;
-    if (r.devices && r.devices.revoked) { web.applying = false; web.syncing = false; await pmgWebSignOut(true, 'Этот телефон отключили на компьютере. Чтобы вернуть, подключи его заново кодом.'); return; }
+    if (r.devices && r.devices.revoked) { web.applying = false; web.syncing = false; await pmgWebSignOut(true, 'Этот телефон отключили с другого устройства. Чтобы вернуть, подключи его заново кодом.'); return; }
   } catch (e) { web.syncErr = String(e.message || e); }
-  if (/signed_out|invalid|refresh/i.test(web.syncErr || '')) { await pmgWebSignOut(true); return; }
+  if (/signed_out/.test(web.syncErr || '')) { await pmgWebSignOut(true); return; }
   // Вход через мост: если снимок с компьютера старый или его нет — мост сходит в дневник сам
   if (pmg.settings.bridge || (await pmgStorageGet('pmg_settings')).pmg_settings?.bridge) {
     const st = (await pmgStorageGet('pmg_status')).pmg_status;
@@ -140,7 +142,7 @@ async function pmgWebSignOut(lost, why) {
   const keep = (await pmgStorageGet('pmg_settings')).pmg_settings;
   await chrome.storage.local.clear();
   if (keep) await pmgStorageSet({ pmg_settings: { theme: keep.theme } });
-  web.authed = false; web.pairErr = why || (lost ? 'Вход на этом телефоне потерялся. Подключи телефон заново кодом с компьютера.' : null);
+  web.authed = false; web.pairErr = why || (lost ? 'Вход на этом телефоне потерялся. Подключи его заново кодом с другого своего устройства.' : null);
   pmg.data = null;
   location.hash = '';
   pmgWebRender();
@@ -165,7 +167,7 @@ async function pmgWebClaim(code) {
   const r = await pmgPairClaim(code).catch((e) => ({ ok: false, error: String(e.message || e) }));
   web.pairing = false;
   if (!r.ok) {
-    web.pairErr = r.error === 'bad_code' ? 'Код не подошёл: он одноразовый и живёт 10 минут. Возьми новый на компьютере.' : 'Не получилось подключиться: ' + r.error;
+    web.pairErr = r.error === 'bad_code' ? 'Код не подошёл: он одноразовый и живёт 10 минут. Возьми новый.' : 'Не получилось подключиться: ' + r.error;
     pmgWebRender(); return;
   }
   history.replaceState(null, '', location.pathname);
@@ -242,7 +244,7 @@ function pmgWebNeedLogin() {
 function pmgPairScreen() {
   return '<div class="w-pair"><div class="w-pair-logo"><span class="brand-mark big">' + PMG_LOGO.replace('width="18" height="18"', 'width="34" height="34"') + '</span></div>' +
     '<h1>Gradely</h1><p class="muted">Оценки, домашка, отчёты и Gradely Pass — на телефоне.</p>' +
-    '<section class="card"><h3>Подключи телефон</h3><ol class="w-steps"><li>На компьютере открой Gradely → вкладка <b>«Устройства»</b>.</li><li>Нажми <b>«Подключить телефон»</b>.</li><li>Наведи камеру телефона на QR-код — или введи код ниже.</li></ol>' +
+    '<section class="card"><h3>Подключи телефон</h3><ol class="w-steps"><li>Открой Gradely там, где он уже работает. На компьютере нажми <b>«Ещё» → «Устройства»</b>, на телефоне шестерёнку сверху.</li><li>Нажми <b>«Показать код»</b> или <b>«Подключить телефон»</b>.</li><li>Наведи камеру этого телефона на QR-код или введи код ниже.</li></ol>' +
     '<input class="in w-code" data-act="w-code" inputmode="text" autocapitalize="characters" autocomplete="one-time-code" maxlength="9" placeholder="ABCD-1234">' +
     (web.pairErr ? '<p class="err">' + pmgEsc(web.pairErr) + '</p>' : '') +
     '<button class="btn primary big" data-act="w-claim"' + (web.pairing ? ' disabled' : '') + '>' + (web.pairing ? 'Подключаю…' : 'Подключить') + '</button></section>' +
@@ -430,7 +432,7 @@ function pmgWebMe() {
     '<section class="card set-card">' +
     pmgSwitch('w-remind', pmg.settings.remind !== false, 'Вечером напоминать про домашку', 'В 19:00, если на завтра что-то не отмечено. Нужны включённые уведомления выше.') +
     '<div class="set-pick"><div class="set-txt"><b>Эффекты</b><small>«Лёгкие» — без размытия и бесконечных анимаций: меньше памяти и батареи.</small></div>' + pmgSeg('w-fx', fx, [['lite', 'Лёгкие'], ['full', 'Все']], { aria: 'Эффекты' }) + '</div></section>' +
-    '<div class="health devs">' + pmgDevicesBlock() + '</div>';
+    '<div class="health devs">' + pmgPairCard(false) + pmgDevicesBlock() + '</div>';
 }
 
 function pmgWebReports() {

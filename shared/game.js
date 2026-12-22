@@ -270,13 +270,26 @@ async function pmgGameMessage(msg) {
       return { ok: true };
     }
     case 'pair-code': {
+      if (msg.fresh) await chrome.storage.local.remove('pmg_auth_lost'); // человек сам решил начать заново
       const st = (await chrome.storage.local.get('pmg_settings')).pmg_settings || {};
       if (!st.cloud) { await chrome.storage.local.set({ pmg_settings: { ...st, cloud: true } }); }
       const c = (await chrome.storage.local.get('pmg_cache')).pmg_cache;
       if (c) await pmgCloudPushSnapshot(c);
       await pmgCloudSync().catch(() => {});
       await pmgDevicesSync('extension').catch(() => {});
-      return pmgPairCode();
+      return pmgPairCode(true);
+    }
+    // Войти в аккаунт другого устройства по его коду
+    case 'pair-join': {
+      const r = await pmgPairClaim(msg.code);
+      if (!r.ok) return r;
+      const got = await pmgCloudSync().catch(() => null); // обрыв связи: вход уже есть, остальное придёт со следующим обменом
+      const c = (await chrome.storage.local.get('pmg_cache')).pmg_cache;
+      if (c) await pmgCloudPushSnapshot(c).catch(() => {}); else await pmgCloudPullSnapshot().catch(() => {});
+      await pmgDevicesSync('extension').catch(() => {});
+      await pmgRefreshGroups().catch(() => {});
+      await pmgGameRun({ push: true }).catch(() => {});
+      return { ok: true, later: !got };
     }
     case 'hw-photo-upload': return { ok: true, path: await pmgHwPhotoUpload(msg.dataUrl) };
     case 'hw-photo-urls': return { ok: true, urls: await pmgHwPhotoUrls(msg.paths || [], !(typeof PMG_WEB !== 'undefined' && PMG_WEB)) };
