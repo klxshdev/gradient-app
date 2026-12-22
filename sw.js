@@ -1,5 +1,5 @@
 // Офлайн-кэш Gradely: сначала сеть (чтобы обновления приходили сразу), без сети — сохранённая копия.
-const VER = '202612221430';
+const VER = '202612221454';
 const CACHE = 'gradient-' + VER;
 self.addEventListener('install', (e) => { self.skipWaiting(); });
 self.addEventListener('activate', (e) => {
