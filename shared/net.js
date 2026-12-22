@@ -130,7 +130,7 @@ async function pmgDeletePhoto() {
   await chrome.storage.local.remove('pmg_photo_path');
 }
 
-// Маленькая копия фото: для лесенки, списков и карточки игрока 128 px хватает,
+// Маленькая копия фото: для пьедестала, списков и карточки игрока 128 px хватает,
 // а весит она в десятки раз меньше — её можно хранить вместе с группой, и фото видны сразу.
 async function pmgThumbDataUrl(blob, size) {
   try {

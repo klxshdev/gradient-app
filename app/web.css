@@ -208,23 +208,16 @@ body.pmg-page.web-body::before {
 
 /* Pass на телефоне: тот же экран, что в расширении, без внутренней прокрутки листа */
 .w-pass.sheet { overflow: visible; padding: 4px 0 8px; margin: 0 -16px; padding-left: 16px; padding-right: 16px; container: sheet / inline-size; outline: none; }
-.panel.web > .gains-card, .panel.web > .lvl-up, .panel.web > .streak-scene, .panel.web > .crop-modal { position: fixed; z-index: 60; }
+.panel.web > .hw-fin, .panel.web > .gains-card, .panel.web > .lvl-up, .panel.web > .streak-scene, .panel.web > .crop-modal { position: fixed; z-index: 60; }
 .w-head .icon-btn.on { color: var(--accent); }
 
-/* Лесенка друзей */
+/* Пьедестал друзей */
 .f-stairs { padding: 10px !important; margin: 10px 0 12px; }
-.f-stairs .stairs { box-shadow: none; }
-.f-pcard { display: flex; align-items: flex-end; gap: 12px; position: relative; }
-.f-pcard .pc-fig { flex: none; }
-.f-pc-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; padding-bottom: 4px; }
-.f-pc-main b { font-size: 16px; }
-.f-pc-main .btn { align-self: flex-start; margin-top: 8px; }
-.f-pcard .icon-btn { position: absolute; top: 8px; right: 8px; }
 
 .w-prof-link { display: flex; flex-direction: column; gap: 2px; width: 100%; margin-top: 12px; text-align: left; font: inherit; color: inherit; cursor: pointer; }
 button.f-row { width: 100%; font: inherit; color: inherit; text-align: left; cursor: pointer; }
 .f-row.on { border-color: var(--accent); }
-.w-prof { padding: 0 !important; background: none !important; }
+.w-prof { background: none !important; }
 /* Лёгкие эффекты: шапка и меню без размытия — непрозрачные */
 .pmg-page[data-fx="lite"] .w-head { background: var(--page-bg, #EEF1F8); }
 .pmg-page[data-fx="lite"] .w-nav { background: var(--menu-bg); }

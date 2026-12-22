@@ -28,6 +28,13 @@ function pmgCloudProfile(p) {
   const { photoLocal, ...rest } = p;
   return rest;
 }
+// Профиль побеждает последний изменённый, но уровни сезонов и покупки складываются с обоих устройств.
+function pmgJoinProfile(theirs, mine) {
+  const out = { ...(theirs || {}) }, a = mine || {};
+  if (out.lv || a.lv) { out.lv = { ...(out.lv || {}) }; Object.entries(a.lv || {}).forEach(([k, n]) => { out.lv[k] = Math.max(out.lv[k] || 0, n); }); }
+  if (out.bought || a.bought) out.bought = { ...(a.bought || {}), ...(out.bought || {}) };
+  return out;
+}
 
 async function pmgCloudEnabled() {
   if (typeof PMG_WEB !== 'undefined' && PMG_WEB) return true;
@@ -76,7 +83,7 @@ async function pmgCloudSync() {
       if (!st[rk]) return;
       nbase.lww[rk] = st[rk];
       let v = st[rk].v;
-      if (lk === 'pmg_profile') v = { ...(v || {}), photoLocal: s.pmg_profile ? s.pmg_profile.photoLocal : undefined };
+      if (lk === 'pmg_profile') v = { ...pmgJoinProfile(v, s.pmg_profile), photoLocal: s.pmg_profile ? s.pmg_profile.photoLocal : undefined };
       if (lk === 'pmg_settings') v = { ...(s.pmg_settings || {}), ...(v || {}), cloud: true };
       if (pmgJson(v) !== pmgJson(s[lk])) out[lk] = v;
     });

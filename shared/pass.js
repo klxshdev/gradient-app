@@ -1,4 +1,4 @@
-// Gradely Pass: вкладки «Pass» и «Друзья», профиль, стена стикеров группы и анимации игры.
+// Gradely Pass: вкладки «Pass» и «Друзья», окна нового уровня и огонька, полёт очков.
 
 const PMG_KIND_NAMES = {
   mark: 'Оценки', rush: 'Рывки', comeback: 'Камбэки', up: 'Рост прогноза', final: 'Итоговые', hw: 'Домашка', hwok: 'Домашка с оценкой',
@@ -7,8 +7,8 @@ const PMG_KIND_NAMES = {
 };
 const PMG_PRIVACY = [
   ['core', 'Уровень, XP, огонёк, достижения', 'без этого нет игры', true],
-  ['photo', 'Моё фото вместо планеты', 'иначе будет аватар'],
-  ['shelf', 'Кубки и значки прошлых сезонов', 'полка в профиле'],
+  ['photo', 'Моё фото', 'иначе будет зверёк'],
+  ['shelf', 'Кубки и значки прошлых сезонов', 'в карточке профиля'],
   ['study', 'Домашка и пропуски в рейтинге', 'только сколько сделано вовремя и дней без пропусков'],
   ['avg', 'Средний балл за четверть', 'в рейтинге и профиле'],
   ['finals', 'Прогноз итоговых', 'только сколько выходит 5, 4 и 3'],
@@ -30,6 +30,16 @@ function pmgGameMsg(op, extra) {
 function pmgGV() { return pmg.game && pmg.game.view; }
 function pmgProfile() { return pmg.profile || {}; }
 function pmgEquipped() { return pmgProfile().equipped || {}; }
+// Я сам — в том же виде, в каком приходят игроки группы.
+function pmgMe() {
+  const p = typeof pmg !== 'undefined' && pmg.profile || {};
+  return { id: 'me', me: true, nick: p.nick || 'Ник', avatar: p.avatar || 'planet-1', photoUrl: p.photoLocal || null, equipped: p.equipped || {} };
+}
+const pmgMyAch = () => (pmg.game && pmg.game.achAll) || (pmgGV() ? pmgGV().achievements : []) || [];
+// Что открыто, какие есть реакции и сколько кристаллов.
+const pmgBagNow = () => pmgOnce('bag', () => pmgBag(pmgProfile(), pmgGV(), pmgMyAch()));
+const pmgMyFx = () => pmgLook(pmgProfile()).fx;
+const pmgDays = (n) => n + '\u00a0' + pmgPlural(n, ['день', 'дня', 'дней']);
 function pmgAgo(ts) {
   if (!ts) return '';
   const d = pmgToday() - new Date(new Date(ts).setHours(0, 0, 0, 0));
@@ -56,90 +66,107 @@ function pmgXpLine() {
 }
 
 // ---------- Вкладка Pass ----------
+// Лицо сезона: обложка шапки и главная рамка.
+const PMG_SEASON_ART = { cosmos: { cover: 'space', legend: 'galaxy' }, deep: { cover: 'rays', legend: 'kraken' }, neon: { cover: 'synth', legend: 'bolt' } };
+const pmgSeasonArt = (theme) => PMG_SEASON_ART[theme] || PMG_SEASON_ART.cosmos;
+
 function pmgPassView() {
   const G = pmgGV();
   if (!G) {
     if (!pmg.gameAsked) { pmg.gameAsked = true; pmgGameMsg('run'); }
     return '<section class="card pass-empty"><div class="loader"><span></span><span></span><span></span></div><p>Считаю очки сезона…</p></section>';
   }
-  const S = G.season, L = G.level, prof = pmgProfile();
-  let h = '';
-  if (S.phase === 'soon') h += '<div class="pass-banner">Сезон «' + pmgEsc(S.name) + '» начнётся ' + pmgShortIso(S.starts) + '.</div>';
-  if (S.phase === 'over') h += '<div class="pass-banner">Сезон «' + pmgEsc(S.name) + '» закончился. ' + (S.next ? 'Следующий, «' + pmgEsc(S.next.name) + '», стартует ' + pmgShortIso(S.next.starts) + '.' : '') + '</div>';
-  if (S.test && S.phase !== 'over') h += '<div class="pass-banner test"><b>Тестовый сезон</b> до ' + pmgShortIso(S.ends) + ': проверяем вход, группу и рейтинг с друзьями. Настоящий сезон «' + pmgEsc(S.next ? S.next.name : 'Стикербомб') + '» стартует ' + (S.next ? pmgShortIso(S.next.starts) : '5 ноября') + ' вместе со II четвертью, очки обнулятся.</div>';
-
-  // Шапка
-  const phaseName = { warmup: 'Разгон: задания дня ×1,25', final: 'Финишная прямая: задания недели ×1,5', main: '', over: 'Итоги сезона', soon: '' }[S.phase] || '';
-  const st = G.streak;
-  // Кольца как в «Фитнесе»: уровень, задания дня, домашка на завтра
-  const qd = (G.quests.today || []).filter((q) => q.done).length, qn = (G.quests.today || []).length || 3;
-  let hwDone = 0, hwAll = 0;
-  try { const nx = pmgNextDayTodo(pmgHomework()); hwAll = nx.items.length; hwDone = nx.items.filter((i) => i.done).length; } catch (_) { /* нет домашки */ }
-  const lvFrac = L.need ? L.into / L.need : 1;
-  h += '<div class="ph-title"><h1 class="ph-h1">Gradely Pass</h1><span class="muted">Сезон «' + pmgEsc(S.name) + '»' + (S.phase !== 'over' && S.phase !== 'soon' ? ' · ' + (G.daysLeft === 0 ? 'последний день' : 'осталось ' + G.daysLeft + '\u00a0' + pmgPlural(G.daysLeft, ['день', 'дня', 'дней'])) : '') + '</span></div>';
-  h += '<section class="pass-hero"><div class="ph-rings">' +
-    pmgRings([{ frac: lvFrac, color: 'var(--ring-1)' }, { frac: qn ? qd / qn : 0, color: 'var(--ring-2)' }, { frac: hwAll ? hwDone / hwAll : 0, color: 'var(--ring-3)' }], 132) +
-    '<div class="ph-legend">' +
-      '<div><i style="background:var(--ring-1)"></i><b>' + pmgFmtXp(L.into) + '<span> / ' + pmgFmtXp(L.need || L.into) + ' XP</span></b><small>до ' + (L.level < 50 ? (L.level + 1) + '-го уровня' : 'новой звезды') + '</small></div>' +
-      '<div><i style="background:var(--ring-2)"></i><b>' + qd + '<span> / ' + qn + '</span></b><small>задания дня</small></div>' +
-      '<div><i style="background:var(--ring-3)"></i><b>' + hwDone + '<span> / ' + hwAll + '</span></b><small>домашка на завтра</small></div>' +
-    '</div></div>' +
-    '<div class="ph-level"><div class="ph-lv-top"><b class="ph-lv">' + L.level + '</b><div><b>Уровень' + (L.stars ? ' · ★ ' + L.stars : '') + '</b><div class="muted">' + pmgFmtXp(G.xp) + ' XP за сезон · сегодня +' + pmgFmtXp(G.todayXp) + '</div></div></div>' +
-      '<div class="xpbar"><i style="width:' + (lvFrac * 100).toFixed(1) + '%"></i></div>' +
-      '<div class="ph-streak" data-tip="' + (st.todayCounted ? 'Сегодня огонёк горит' : 'Чтобы огонёк горел сегодня, хватит одного: открыть Gradely, отметить домашку, получить 4 или 5 или выполнить задание дня') + '. Выходные и болезнь огонёк не трогают; один пропущенный учебный день в неделю прощается сам' + (st.restLeft === false ? ' (на этой неделе уже использован)' : '') + '">' +
-        pmgFlameSvg(st.days, 40) + '<div><b>' + st.days + ' ' + pmgPlural(st.days, ['день', 'дня', 'дней']) + (st.mult > 1 ? ' · ×' + String(st.mult).replace('.', ',') : '') + '</b><div class="muted">' + (st.todayCounted ? 'огонёк горит' : 'сегодня ещё не засчитан') + '</div></div>' +
-        (st.freezes ? '<span class="ph-freeze" data-tip="Заморозка спасёт огонёк, если день не засчитан">' + pmgE3d('snowflake', 20) + '×' + st.freezes + '</span>' : '') + '</div>' +
-      (phaseName ? '<div class="ph-phase">' + phaseName + '</div>' : '') +
-    '</div></section>';
-
+  const S = G.season, st = G.streak;
+  let h = pmgPassHero(G);
+  if (S.test && S.phase !== 'over') h += '<div class="pass-banner"><b>Тестовый сезон</b> до ' + pmgShortIso(S.ends) + '. Настоящий начнётся ' + (S.next ? pmgShortIso(S.next.starts) : '5 ноября') + ', очки обнулятся.</div>';
+  h += pmgTrack(G);
   if (st.restoreOffer) h += '<section class="card restore"><b>Огонёк из ' + st.restoreOffer.value + ' дней погас.</b> Выполни все 3 задания дня сегодня — и серия вернётся. Так можно один раз за сезон.</section>';
-  if (!prof.created) {
-    h += '<section class="card start-cta"><div><b>Играй с друзьями</b><p class="muted">Очки уже считаются. Начни сезон, чтобы попасть в рейтинг группы.</p></div>' +
+  if (!pmgProfile().created) {
+    h += '<section class="card start-cta"><div><b>Играй с друзьями</b><p class="muted">Очки уже считаются. Придумай ник, чтобы попасть в рейтинг группы.</p></div>' +
       '<button class="btn primary" data-act="tab" data-tab="friends">Начать</button></section>';
   }
-
-  h += pmgTrack(G);
-  h += pmgQuestsBlock(G);
+  h += '<div class="ps-day">' + pmgStreakCard(G) + pmgQuestsBlock(G) + '</div>';
   h += pmgMiniBoard();
-  h += '<div class="two">' + pmgRecentBlock(G) + pmgBreakdownBlock(G) + '</div>';
   h += pmgAchBlock(G);
-  h += pmgAlbumBlock(G);
+  h += '<div class="two">' + pmgRecentBlock(G) + pmgBreakdownBlock(G) + '</div>';
   h += pmgSeasonsBlock(G);
-  return '<div class="pass">' + h + '</div>';
+  return '<div class="pass sz-' + S.theme + '">' + h + '</div>';
 }
 
 function pmgShortIso(iso) { const d = pmgDateOf(iso); return d.getDate() + ' ' + PMG_MONTHS[d.getMonth()]; }
 
-// Дорожка наград
-function pmgTrack(G) {
-  const L = G.level.level, sel = pmg.passNode || Math.min(50, L + (pmgRewardsAt(L + 1, G.season)[0].kind === 'sticker' ? 1 : 1));
-  let nodes = '';
-  for (let l = 1; l <= 50; l++) {
-    const rw = pmgRewardsAt(l, G.season), big = rw[0].kind !== 'sticker';
-    const main = rw.find((r) => r.kind === 'frame') || rw.find((r) => r.kind === 'aura') || rw[0];
-    nodes += '<button class="tn' + (big ? ' big' : '') + (l <= L ? ' got' : '') + (l === L ? ' cur' : '') + (l === sel ? ' sel' : '') + '" data-act="pass-node" data-v="' + l + '" aria-label="Уровень ' + l + ': ' + pmgEsc(rw.map((r) => r.name).join(', ')) + '">' +
-      '<span class="tn-ic">' + pmgRewardIcon(main, big ? 34 : 24) + '</span><span class="tn-l">' + l + '</span></button>';
-  }
-  const fill = Math.max(0, (L - 1) / 49 * 100);
-  return '<section class="card track-card"><div class="card-head"><h3>Награды сезона</h3><span class="muted">' + L + ' из 50 · всё бесплатно и только для красоты</span></div>' +
-    '<div class="track-scroll"><div class="track" style="--fill:' + fill.toFixed(2) + '%">' + nodes + '</div></div>' + pmgNodePreview(G, sel) + '</section>';
+// Счётчик кристаллов. Нажатие ведёт в профиль, где их тратят.
+function pmgCrystalChip() {
+  return '<button class="cry" data-act="tab" data-tab="profile" data-tip="Кристаллы дают за уровни. Потратить их можно в профиле" aria-label="Кристаллы: ' + pmgBagNow().crystals + '">' + pmgArt('crystal', 18) + '<b data-count-int="' + pmgBagNow().crystals + '">' + pmgFmtXp(pmgBagNow().crystals) + '</b></button>';
 }
 
+// Шапка: картинка сезона, уровень и что откроется дальше.
+function pmgPassHero(G) {
+  const S = G.season, L = G.level, frac = L.need ? L.into / L.need : 1;
+  const when = S.phase === 'soon' ? 'Начнётся ' + pmgShortIso(S.starts) : S.phase === 'over' ? 'Сезон закончился.' + (S.next ? ' «' + pmgEsc(S.next.name) + '» начнётся ' + pmgShortIso(S.next.starts) : '')
+    : G.daysLeft === 0 ? 'Последний день сезона' : 'Осталось ' + pmgDays(G.daysLeft);
+  const boost = { warmup: 'Разгон: за задания дня очков на четверть больше', final: 'Финиш: за задания недели очков в полтора раза больше' }[S.phase] || '';
+  const nl = pmgNextBig(G), next = nl > L.level ? { l: nl, r: pmgMainReward(pmgRewardsAt(nl, S)) } : null;
+  return '<section class="ps-hero"><img class="ps-art" src="' + pmgArtUrl('cv-' + pmgSeasonArt(S.theme).cover) + '" alt="" draggable="false"><div class="ps-in">' +
+    '<header><div><h1>' + pmgEsc(S.name) + '</h1><p>' + when + '</p></div>' + pmgCrystalChip() + '</header>' +
+    '<div class="ps-lv"><b class="ps-num" data-count-int="' + L.level + '">' + L.level + '</b><div class="ps-prog"><div class="ps-cap"><span>' + (L.stars ? 'уровень и ' + L.stars + ' ' + pmgPlural(L.stars, ['звезда', 'звезды', 'звёзд']) : 'уровень') + '</span><span>' + pmgFmtXp(L.into) + ' из ' + pmgFmtXp(L.need || L.into) + ' XP</span></div>' +
+    '<div class="ps-bar"><i style="width:' + (frac * 100).toFixed(1) + '%"></i></div>' +
+    '<p>' + (next ? 'На ' + next.l + '-м уровне: ' + pmgEsc(next.r.name[0].toLowerCase() + next.r.name.slice(1)) : L.level >= 50 ? 'Каждая новая звезда — ' + PMG_CRYSTALS_STAR + ' кристаллов' : '') + '</p></div></div>' +
+    (boost ? '<p class="ps-boost">' + boost + '</p>' : '') + '</div></section>';
+}
+
+// Главная награда уровня: самая редкая, при равенстве — та, что заметнее на карточке.
+const PMG_KIND_RANK = ['frame', 'cover', 'nick', 'flame', 'badge', 'fx', 'avbg', 'theme', 'reaction', 'title', 'freeze', 'crystal'];
+function pmgMainReward(rw) { return rw.slice().sort((a, b) => b.r - a.r || PMG_KIND_RANK.indexOf(a.kind) - PMG_KIND_RANK.indexOf(b.kind))[0]; }
+
+const PMG_LOCK = '<svg viewBox="0 0 12 12" width="10" height="10" aria-hidden="true"><path d="M3.5 5.500V4a2.500 2.500 0 0 1 5 0v1.500" fill="none" stroke="currentColor" stroke-width="1.500"/><rect x="2" y="5.300" width="8" height="5.200" rx="1.600" fill="currentColor"/></svg>';
+
+// Ближайший уровень с настоящей наградой, а не с кристаллами.
+function pmgNextBig(G) {
+  for (let l = G.level.level + 1; l <= 50; l++) if (!['crystal', 'freeze'].includes(pmgMainReward(pmgRewardsAt(l, G.season)).kind)) return l;
+  return 50;
+}
+
+// Дорожка наград
+function pmgTrack(G) {
+  const L = G.level.level, sel = pmg.passNode || pmgNextBig(G);
+  let cards = '';
+  for (let l = 1; l <= 50; l++) {
+    const rw = pmgRewardsAt(l, G.season), main = pmgMainReward(rw), small = main.kind === 'crystal' || main.kind === 'freeze', got = l <= L;
+    cards += '<button class="tk-c r' + main.r + (small ? ' s' : '') + (l === 50 ? ' last' : '') + (got ? ' got' : '') + (l === L ? ' cur' : '') + (l === sel ? ' sel' : '') + '" data-act="pass-node" data-v="' + l + '" aria-pressed="' + (l === sel) + '" aria-label="Уровень ' + l + (got ? ', получено' : '') + ': ' + pmgEsc(rw.map((r) => r.name).join(', ')) + '">' +
+      '<span class="tk-box"><span class="tk-art">' + pmgItemArt(main.kind, main.id, l === 50 ? 84 : small ? 40 : 58) + '</span>' + (main.kind === 'crystal' ? '<span class="tk-n">+' + main.n + '</span>' : rw.length > 1 ? '<span class="tk-more">+' + (rw.length - 1) + '</span>' : '') +
+      '<i class="tk-st">' + (got ? PMG_TICK : PMG_LOCK) + '</i></span><span class="tk-l">' + l + '</span></button>';
+  }
+  return '<section class="card track-card"><div class="card-head"><h3>Награды сезона</h3><div class="tk-nav"><button class="icon-btn small" data-act="track-go" data-v="-1" aria-label="Назад по дорожке">' + pmgIcon('left') + '</button><button class="icon-btn small" data-act="track-go" data-v="1" aria-label="Вперёд по дорожке">' + pmgIcon('right') + '</button></div></div>' +
+    '<div class="track-scroll"><div class="tk">' + cards + '</div></div>' + pmgNodePreview(G, sel) + '</section>';
+}
+
+// Что даёт выбранный уровень: примерка на своей карточке и кнопки.
+const PMG_ON_CARD = ['frame', 'nick', 'cover', 'badge', 'title', 'avbg'];
 function pmgNodePreview(G, l) {
-  const rw = pmgRewardsAt(l, G.season), got = l <= G.level.level, eq = pmgEquipped();
-  const equipable = { frame: 1, title: 1, theme: 1, aura: 1, skin: 1, bgpack: 1, avatar: 1 };
-  return '<div class="node-prev' + (got ? ' got' : '') + '"><div class="np-lv">' + (got ? 'Получено' : 'Уровень ' + l) + '</div><ul>' +
-    rw.map((r) => {
-      const on = r.kind === 'avatar' ? pmgProfile().avatar === r.id : eq[r.kind] === r.id;
-      return '<li><span class="np-ic">' + pmgRewardIcon(r, 40) + '</span><span class="np-t">' + pmgEsc(r.name) + '<small>' + pmgRewardHint(r) + '</small></span>' +
-        (got && equipable[r.kind] ? '<button class="btn small' + (on ? ' on' : '') + '" data-act="equip" data-kind="' + r.kind + '" data-v="' + (on ? '' : r.id) + '">' + (on ? 'Надето' : 'Надеть') + '</button>' : '') + '</li>';
-    }).join('') + '</ul></div>';
+  const rw = pmgRewardsAt(l, G.season), got = l <= G.level.level, look = pmgLook(pmgProfile()), on = {};
+  rw.forEach((r) => { if (PMG_ON_CARD.includes(r.kind) && !on[r.kind]) on[r.kind] = r.id; });
+  const main = pmgMainReward(rw), card = Object.keys(on).length;
+  return '<div class="tp' + (card ? '' : ' solo') + '" data-k="tp-' + l + '"><div class="tp-view r' + main.r + '">' + (card ? pmgIdCard(pmgMe(), { look: { ...look, ...on }, size: 74, cls: 'mini', have: [] }) : pmgItemArt(main.kind, main.id, 92)) + '</div>' +
+    '<div class="tp-list"><b class="tp-lv">' + (got ? 'Уровень ' + l + ', получено' : 'Откроется на ' + l + '-м уровне') + '</b><ul>' + rw.map((r) => {
+      const worn = look[r.kind] === r.id;
+      return '<li><span class="tp-t"><b>' + pmgEsc(r.name) + '</b><small class="rr r' + r.r + '">' + (PMG_KINDS[r.kind] ? PMG_RARITY[r.r] : pmgRewardHint(r)) + '</small></span>' +
+        (r.kind === 'fx' ? '<button class="btn small" data-act="fx-demo" data-v="' + r.id + '">Показать</button>' : '') +
+        (got && PMG_KINDS[r.kind] ? '<button class="btn small' + (worn ? ' on' : ' primary') + '" data-act="equip" data-kind="' + r.kind + '" data-v="' + (worn ? '' : r.id) + '">' + (worn ? 'Снять' : 'Надеть') + '</button>' : '') + '</li>';
+    }).join('') + '</ul></div></div>';
 }
 
 function pmgRewardHint(r) {
-  return ({ frame: 'обводка аватара в рейтинге и на стене группы', title: 'подпись под ником', theme: 'цвет акцента Gradely', bgpack: 'значки фона панели', skin: 'вид твоей карточки в группе',
-    reaction: 'новая реакция для ленты', freeze: 'спасает огонёк в пропущенный день', aura: 'свечение вокруг твоего стикера', badge: 'остаётся на полке навсегда',
-    avatar: 'аватар-стикер', anim: 'эффект при новом уровне', sticker: 'в альбом сезона' })[r.kind] || '';
+  return { reaction: 'Для ленты друзей', freeze: 'Спасёт огонёк в пропущенный день', crystal: 'Потрать в профиле на рамки, ники и другое' }[r.kind] || '';
+}
+
+// Огонёк: пламя, неделя и что его бережёт.
+function pmgStreakCard(G) {
+  const st = G.streak, week = st.week || [], today = pmgIso(new Date());
+  return '<section class="card st-card"><div class="st-top">' + pmgFlameSvg(st.days, 64, { live: true }) + '<div><b class="st-n" data-count-int="' + st.days + '">' + st.days + '</b><span>' + pmgPlural(st.days, ['день', 'дня', 'дней']) + ' подряд</span></div></div>' +
+    (week.length ? '<ol class="sk-week mini">' + week.map((d, i) => pmgStreakDot(d.iso === today && d.st !== 'on' ? 'today' : d.st, i)).join('') + '</ol>' : '') +
+    '<p class="muted small">' + (st.todayCounted ? 'Сегодня огонёк горит.' : 'Отметь домашку или выполни задание, и огонёк загорится.') + (st.mult > 1 ? ' Очков за задания больше в ' + String(st.mult).replace('.', ',') + ' раза.' : '') + '</p>' +
+    '<p class="st-fr" data-tip="Выходные и болезнь огонёк не трогают. Один пропущенный учебный день в неделю прощается сам">' + pmgE3d('snowflake', 20) + (st.freezes ? 'Заморозок в запасе: ' + st.freezes : 'Заморозок пока нет') + '</p></section>';
 }
 
 // Задания
@@ -151,7 +178,7 @@ function pmgQuestsBlock(G) {
     const list = G.quests.today;
     if (!G.quests.schoolToday || !list) body = '<p class="muted">Сегодня не учебный день — задания дня появятся в следующий учебный день.</p>';
     else body = list.map((q, i) => pmgQuestRow(q, Math.round(q.xp * (warm ? 1.25 : 1) * mult), ['study', 'hw', 'easy'][i], !G.quests.rerolled && !q.done)).join('') +
-      '<p class="muted small">Невыполненные задания сгорают в полночь без штрафа. Одно задание в день можно заменить.</p>';
+      '<p class="muted small">Задания меняются в полночь. Одно в день можно заменить.</p>';
   } else {
     const list = G.quests.week;
     body = list ? list.map((q) => pmgQuestRow(q, q.xp, null, false)).join('') : '<p class="muted">Задания недели появятся в понедельник.</p>';
@@ -175,20 +202,20 @@ function pmgMiniBoard() {
   if (!gid) return '';
   const b = pmg.boards && pmg.boards[gid];
   if (!b || !b.board || !b.board.players) return '';
-  const all = b.board.players.slice().sort((x, y) => (y.week_xp || 0) - (x.week_xp || 0));
+  const all = pmgPlayersOf(b).sort((x, y) => (y.week_xp || 0) - (x.week_xp || 0));
   const rk = pmgRanks(all.map((p) => p.week_xp || 0));
   const place = (p) => rk[all.indexOf(p)];
   const pl = all.slice(0, 5);
   const me = all.find((p) => p.me);
   const goal = b.goal && b.goal.ok ? b.goal : null;
-  return '<section class="card mini-board"><div class="card-head"><h3>Неделя в группе</h3><button class="link" data-act="tab" data-tab="friends">Арена и лента</button></div><ol class="mb-list">' +
-    pl.map((p) => '<li class="' + (p.me ? 'me' : '') + '"><span class="mb-pos">' + place(p) + '</span>' + pmgAvatar(p, 28) + '<span class="mb-nick">' + pmgEsc(p.nick) + '</span><b>' + pmgFmtXp(p.week_xp) + '</b></li>').join('') +
-    (me && !pl.includes(me) ? '<li class="me"><span class="mb-pos">' + place(me) + '</span>' + pmgAvatar(me, 28) + '<span class="mb-nick">' + pmgEsc(me.nick) + '</span><b>' + pmgFmtXp(me.week_xp) + '</b></li>' : '') + '</ol>' +
+  return '<section class="card mini-board"><div class="card-head"><h3>Неделя в группе</h3><button class="link" data-act="tab" data-tab="friends">Вся группа</button></div><ol class="mb-list">' +
+    pl.map((p) => '<li class="' + (p.me ? 'me' : '') + '"><span class="mb-pos">' + place(p) + '</span>' + pmgAvatar(p, 28) + '<span class="mb-nick">' + pmgNick(p) + '</span><b>' + pmgFmtXp(p.week_xp) + '</b></li>').join('') +
+    (me && !pl.includes(me) ? '<li class="me"><span class="mb-pos">' + place(me) + '</span>' + pmgAvatar(me, 28) + '<span class="mb-nick">' + pmgNick(me) + '</span><b>' + pmgFmtXp(me.week_xp) + '</b></li>' : '') + '</ol>' +
     (goal ? pmgGoalBar(goal, b.board.players) : '') + '</section>';
 }
 
 function pmgRecentBlock(G) {
-  const list = G.recent.slice(0, 12);
+  const list = G.recent.slice(0, 8);
   return '<section class="card recent"><div class="card-head"><h3>Последние очки</h3></div>' +
     (list.length ? '<ul class="xp-list">' + list.map((e) => '<li><span>' + pmgEsc(e.label) + '<small>' + pmgShortIso(e.day) + '</small></span><b>' + (e.xp ? '+' + e.xp : '0') + '</b></li>').join('') + '</ul>'
       : '<p class="muted">Очков пока нет. Они придут за оценки, домашку, задания и огонёк.</p>') + '</section>';
@@ -199,36 +226,27 @@ function pmgBreakdownBlock(G) {
   const max = rows.length ? rows[0][1] : 1;
   return '<section class="card breakdown"><div class="card-head"><h3>Откуда очки</h3></div>' +
     (rows.length ? '<ul class="bd-list">' + rows.map(([k, v], i) => '<li style="--i:' + i + '"><span>' + (PMG_KIND_NAMES[k] || k) + '</span><span class="bd-bar"><i style="width:' + (v / max * 100).toFixed(1) + '%"></i></span><b>' + pmgFmtXp(v) + '</b></li>').join('') + '</ul>' : '<p class="muted">Пока пусто.</p>') +
-    '<p class="muted small">Пятёрок за сезон: ' + G.stats.fives + ' · лучший огонёк: ' + G.stats.bestStreak + '</p></section>';
+    '<p class="muted small">Пятёрок за сезон: ' + G.stats.fives + ', лучший огонёк: ' + pmgDays(G.stats.bestStreak) + '</p></section>';
 }
 
-function pmgAchBlock(G) {
-  const have = new Set((pmg.game && pmg.game.achAll) || G.achievements);
-  return '<section class="card ach-card"><div class="card-head"><h3>Достижения</h3><span class="muted">' + PMG_ACHIEVEMENTS.filter((a) => have.has(a.code)).length + ' из ' + PMG_ACHIEVEMENTS.length + ' · остаются навсегда</span></div><div class="ach-grid">' +
+function pmgAchBlock() {
+  const have = new Set(pmgMyAch());
+  return '<section class="card ach-card"><div class="card-head"><h3>Достижения</h3><span class="muted">' + PMG_ACHIEVEMENTS.filter((a) => have.has(a.code)).length + ' из ' + PMG_ACHIEVEMENTS.length + '</span></div><div class="ach-grid">' +
     PMG_ACHIEVEMENTS.map((a) => {
       const got = have.has(a.code), hidden = a.secret && !got;
-      return '<div class="ach' + (got ? ' got' : '') + ' r-' + a.rarity + '" data-tip="' + pmgEsc(hidden ? 'Секретное достижение' : a.desc) + ' · ' + PMG_ACH_XP[a.rarity] + ' XP">' + pmgMedalSvg(a, 44, !got) +
-        '<span>' + pmgEsc(hidden ? '???' : a.name) + '</span></div>';
-    }).join('') + '</div></section>';
+      return '<div class="ach' + (got ? ' got' : '') + '" data-tip="' + pmgEsc(hidden ? 'Секретное достижение' : a.desc) + '. ' + PMG_ACH_XP[a.rarity] + ' XP">' + pmgMedalSvg(a, 60, !got) +
+        '<span>' + pmgEsc(hidden ? 'Секрет' : a.name) + '</span></div>';
+    }).join('') + '</div><p class="muted small">Полученный значок можно надеть рядом с ником или поставить на витрину в профиле.</p></section>';
 }
 
-function pmgAlbumBlock(G) {
-  const names = PMG_STICKERS[G.season.theme] || PMG_STICKERS.sticker;
-  const n = PMG_STICKER_LEVELS.filter((l) => l <= G.level.level).length;
-  return '<section class="card album"><div class="card-head"><h3>Альбом «' + pmgEsc(G.season.album || G.season.name) + '»</h3><span class="muted">' + n + ' из ' + PMG_STICKER_LEVELS.length + '</span></div><div class="album-grid">' +
-    PMG_STICKER_LEVELS.map((l, i) => {
-      const got = l <= G.level.level;
-      return '<div class="slot' + (got ? ' got' : '') + '" style="--i:' + i + '" data-tip="' + pmgEsc((got ? names[i] : '???') + ' · уровень ' + l) + '">' + (got ? pmgStickerSvg(i, G.season.theme, 52) : '<span class="slot-l">' + l + '</span>') + '</div>';
-    }).join('') + '</div></section>';
-}
-
+// Сезоны года: обложка и главная рамка каждого — на своём аватаре.
 function pmgSeasonsBlock(G) {
-  const list = PMG_SEASONS.filter((s) => !s.test);
+  const today = pmgIso(new Date());
   return '<section class="card seasons"><div class="card-head"><h3>Сезоны года</h3></div><div class="season-row">' +
-    list.map((s) => {
-      const cur = s.id === G.season.id, past = s.ends < pmgIso(new Date());
-      return '<div class="season-card th-' + s.theme + (cur ? ' cur' : '') + (past ? ' past' : '') + '"><div class="sc-art">' + pmgSeasonBadge('b50', s.theme, 44) + '</div>' +
-        '<b>' + pmgEsc(s.name) + '</b><small>' + pmgShortIso(s.starts) + ' — ' + pmgShortIso(s.ends) + '</small><small>аура 50-го уровня: «' + pmgEsc(s.aura) + '»</small></div>';
+    PMG_SEASONS.filter((s) => !s.test).map((s) => {
+      const A = pmgSeasonArt(s.theme), cur = s.id === G.season.id, past = s.ends < today;
+      return '<div class="season-card' + (past ? ' past' : '') + '"><span class="sc-cv">' + pmgArt('cv-' + A.cover) + '</span>' + pmgAvatar(pmgMe(), 52, { look: { ...pmgLook(pmgProfile()), frame: A.legend } }) +
+        '<b>' + pmgEsc(s.name) + '</b><small>' + (cur ? 'идёт до ' + pmgShortIso(s.ends) : past ? 'закончился ' + pmgShortIso(s.ends) : 'с ' + pmgShortIso(s.starts)) + '</small><small>Рамка 50-го уровня: «' + pmgItemName('frame', A.legend) + '»</small></div>';
     }).join('') + '</div></section>';
 }
 
@@ -238,6 +256,11 @@ function pmgCurGroup() {
   if (!gs.length) return null;
   if (!pmg.gid || !gs.some((g) => g.id === pmg.gid)) pmg.gid = gs[0].id;
   return pmg.gid;
+}
+
+// Игроки группы. Себя показываем сразу в новом виде, не дожидаясь сервера.
+function pmgPlayersOf(data) {
+  return ((data && data.board && data.board.players) || []).map((p) => p.me ? { ...p, equipped: pmgEquipped(), avatar: pmgProfile().avatar || p.avatar, photoUrl: pmgProfile().photoLocal || p.photoUrl } : p);
 }
 
 function pmgFriendsView() {
@@ -257,12 +280,11 @@ function pmgFriendsView() {
     (g.code ? '<div class="code-box"><span class="muted">Код приглашения</span><button class="code" data-act="copy-code" data-v="' + g.code + '" data-tip="Скопировать">' + g.code + '</button></div>' : '') + '</section>';
   if (!data) return h + '<section class="card"><div class="loader"><span></span><span></span><span></span></div><p class="muted">Загружаю группу…</p></section></div>';
   if (pmg.groupError) h += '<p class="err">' + pmgEsc(pmg.groupError) + '</p>';
-  // Свою фигурку и фото показываем сразу, не дожидаясь сервера
-  const players = ((data.board && data.board.players) || []).map((p) => p.me ? { ...p, equipped: { ...(p.equipped || {}), ...pmgEquipped() }, photoUrl: pmgProfile().photoLocal || p.photoUrl } : p);
+  const players = pmgPlayersOf(data);
   h += pmgArena(players, data);
   h += pmgPlayerCard(players);
   const fv = pmg.friendsView && pmg.friendsView !== 'me' ? pmg.friendsView : 'board';
-  h += pmgSeg('fview', fv, [['board', 'Рейтинг'], ['feed', 'Лента'], ['members', 'Участники']], { tag: 'nav', cls: 'sub-tabs', after: '<button class="link" data-act="tab" data-tab="profile">Мой профиль →</button>' });
+  h += pmgSeg('fview', fv, [['board', 'Рейтинг'], ['feed', 'Лента'], ['members', 'Участники']], { tag: 'nav', cls: 'sub-tabs', after: '<button class="link" data-act="tab" data-tab="profile">Мой профиль</button>' });
   if (fv === 'board') h += pmgBoardBlock(players, data);
   if (fv === 'feed') h += pmgFeedBlock(data);
   if (fv === 'members') h += pmgMembersBlock(players, g);
@@ -272,7 +294,7 @@ function pmgFriendsView() {
 function pmgStartView() {
   const first = pmg.data && pmg.data.student && pmg.data.student.name ? pmg.data.student.name.split(/\s+/)[0] : '';
   return '<section class="card onboard"><div class="ob-art">' + pmgAvatarSvg('planet-1', 72) + pmgAvatarSvg('planet-6', 56) + pmgAvatarSvg('planet-16', 64) + '</div>' +
-    '<h2 class="y2k-chrome">Gradely Pass</h2><p class="ob-season"><span class="y2k-tape">сезон «' + pmgEsc((pmgGV() && pmgGV().season.name) || 'Стикербомб') + '»</span></p><p>Стена стикеров группы, рейтинг недели, лента достижений и цель на всю группу. Друзья видят твой уровень, очки и достижения — <b>но не оценки</b>.</p>' +
+    '<h2 class="ob-h">Gradely Pass</h2><p>Рейтинг недели, лента достижений и общая цель на всю группу. Друзья видят твой уровень, очки и карточку, <b>но не оценки</b>.</p>' +
     '<ul class="ob-points"><li>Никаких паролей: вход создаётся сам, анонимно.</li><li>На сервер уходят только очки — без предметов, оценок, домашки и ФИО.</li><li>Удалить все свои данные можно одной кнопкой.</li></ul>' +
     '<label class="field"><span>Твой ник в группе</span><input class="in" data-act="nick-in" maxlength="16" placeholder="от 3 до 16 символов" value="' + pmgEsc(pmg.nickDraft != null ? pmg.nickDraft : first) + '"></label>' +
     (pmg.obError ? '<p class="err">' + pmgEsc(pmg.obError) + '</p>' : '') +
@@ -297,7 +319,7 @@ function pmgJoinView() {
     '<section class="card join-found"><div class="jf-head"><span class="jf-ic">' + pmgAvatarSvg('planet-9', 48) + '</span><div><h3>' + pmgEsc(pk.name) + '</h3>' +
     '<span class="muted">создатель ' + pmgEsc(pk.owner_nick || '—') + ' · ' + pk.members + ' ' + pmgPlural(pk.members, ['участник', 'участника', 'участников']) + '</span></div></div></section>' +
     '<section class="card"><h3>Что увидят друзья</h3><div class="priv-list">' + pmgPrivacyRows(priv, 'jpriv') + '</div>' +
-    '<p class="muted small">Отдельные оценки, пропуски, замечания и домашку не видит никто и никогда. Это, фото и фигурку можно поменять потом во вкладке «Профиль».</p></section>' +
+    '<p class="muted small">Отдельные оценки, пропуски, замечания и домашку не видит никто и никогда. Это и свою карточку можно поменять потом во вкладке «Профиль».</p></section>' +
     (j.error ? '<p class="err">' + pmgEsc(j.error) + '</p>' : '') +
     '<button class="btn primary big" data-act="join"' + (pmg.busy ? ' disabled' : '') + '>' + (pmg.busy ? 'Вступаю…' : 'Вступить') + '</button></div>';
 }
@@ -322,7 +344,7 @@ function pmgStairs(rows, o) {
   const who = (x) => {
     const p = x.r.p;
     return '<button class="pod-who' + (p.me ? ' me' : '') + (o.sel === p.id ? ' sel' : '') + '" data-act="' + (o.act || 'pl') + '" data-v="' + pmgEsc(p.id) + '" aria-label="' + pmgEsc(p.nick) + ', ' + x.rank + '-е место, ' + pmgEsc(x.r.label || '') + '">' +
-      pmgAvatar(p, 52) + '<b>' + pmgEsc(p.nick) + (p.me ? ' <small>ты</small>' : '') + '</b><small>' + pmgEsc(x.r.label || '') + '</small></button>';
+      pmgAvatar(p, x.rank === 1 ? 64 : 52) + '<b>' + pmgNick(p) + '</b><small>' + pmgEsc(x.r.label || '') + '</small></button>';
   };
   if (!top.length) {
     // Неделя только началась (у всех 0) — просто показываем, кто в группе
@@ -333,15 +355,12 @@ function pmgStairs(rows, o) {
     const list = top.filter((x) => x.rank === rank).slice(0, 3);
     if (!list.length) return '<div class="pod-col none"></div>';
     return '<div class="pod-col r' + rank + '"><div class="pod-people">' + list.map(who).join('') + '</div>' +
-      '<div class="pod-step" style="--h:' + h + 'px">' + pmgE3d('medal' + rank, 38) + '</div></div>';
+      '<div class="pod-step" style="--h:' + h + 'px"><b>' + rank + '</b></div></div>';
   };
   return '<div class="podium' + (o.animate ? ' hop' : '') + '">' + col(2, 64) + col(1, 92) + col(3, 44) + '</div>';
 }
 
-// Раньше прокручивала лесенку к себе; у пьедестала прокрутки нет.
-function pmgStairsAfter() {}
-
-// Группа в расширении: лесенка по XP недели (после сезона — по XP за сезон)
+// Группа в расширении: пьедестал по XP недели (после сезона — по XP за сезон)
 function pmgArena(players, data) {
   const over = pmgGV() && pmgGV().season.phase === 'over';
   const key = over ? 'xp' : 'week_xp';
@@ -353,24 +372,21 @@ function pmgArena(players, data) {
   players.filter((p) => !awake.includes(p)).forEach((p) => rows.push({ p, v: 0, label: 'спит', sleep: true }));
   const animate = pmg.stairsSeen !== data.gid;
   pmg.stairsSeen = data.gid;
-  return '<section class="arena-wrap card stairs-card"><div class="card-head"><h3>' + (over ? 'Итоги сезона' : 'Лесенка недели') + '</h3><span class="muted small">нажми на фигурку</span></div>' +
+  return '<section class="arena-wrap card stairs-card"><div class="card-head"><h3>' + (over ? 'Итоги сезона' : 'Лучшие на этой неделе') + '</h3></div>' +
     pmgStairs(rows, { sel: pmg.arenaSel, key: 'g:' + data.gid, animate }) +
-    '<p class="muted small arena-note">' + (over ? 'Места — по XP за весь сезон.' : 'Чем больше XP с понедельника, тем выше ступенька. В понедельник все снова внизу.') + '</p></section>';
+    '<p class="muted small arena-note">' + (over ? 'Места по XP за весь сезон.' : 'Считаем XP с понедельника. Нажми на друга, чтобы открыть его карточку.') + '</p></section>';
 }
 
 function pmgPlayerCard(players) {
   const p = players.find((x) => x.id === pmg.arenaSel);
   if (!p) return '';
-  const eq = p.equipped || {};
-  const title = eq.title && eq.title !== 'none' ? PMG_TITLE_NAMES[eq.title] : '';
-  const ach = (p.achievements || []).slice(0, 3).map((c) => PMG_ACHIEVEMENTS.find((a) => a.code === c)).filter(Boolean);
   const top = players.slice().sort((a, b) => (b.week_xp || 0) - (a.week_xp || 0))[0];
-  return '<section class="card player-card skin-' + pmgEsc(eq.skin || 'default') + '"><div class="pc-head"><span class="pc-fig">' + pmgFigure(p, 96, { lead: top === p && (p.week_xp || 0) > 0 }) + '</span><div><b>' + pmgEsc(p.nick) + '</b>' + (title ? '<small class="title">' + pmgEsc(title) + '</small>' : '') +
-    '<small class="muted">уровень ' + p.level + (p.stars ? ' · ★ ' + p.stars : '') + ' · ' + pmgFmtXp(p.week_xp) + ' XP за неделю · огонёк ' + p.streak + '</small></div>' +
-    '<button class="icon-btn" data-act="pl" data-v="" aria-label="Закрыть">' + pmgIcon('close') + '</button></div>' +
-    (ach.length ? '<div class="pc-ach">' + ach.map((a) => '<span data-tip="' + pmgEsc(a.desc) + '">' + pmgMedalSvg(a, 30) + pmgEsc(a.name) + '</span>').join('') + '</div>' : '') +
-    (p.avg != null || p.finals ? '<div class="pc-stats">' + (p.avg != null ? '<span>средний <b>' + pmgFmtAvg(p.avg) + '</b></span>' : '') + (p.finals ? '<span>прогноз: ' + [5, 4, 3].map((k) => '<span class="mark ' + pmgMarkClass(k) + '">' + k + '</span>×' + (p.finals[k] || 0)).join(' ') + '</span>' : '') + '</div>' : '') +
-    (!p.me ? '<div class="pc-actions">' + (p.cheer ? '<button class="btn small" data-act="cheer" data-v="' + p.id + '">Подбодрить</button>' : '') + '</div>' : '') + '</section>';
+  const study = p.avg != null || p.finals ? '<div class="pc-stats">' + (p.avg != null ? '<span>средний балл <b>' + pmgFmtAvg(p.avg) + '</b></span>' : '') + (p.finals ? '<span>прогноз: ' + [5, 4, 3].map((k) => '<span class="mark ' + pmgMarkClass(k) + '">' + k + '</span>×' + (+p.finals[k] || 0)).join(' ') + '</span>' : '') + '</div>' : '';
+  return '<div class="player-card" data-k="pl-' + pmgEsc(p.id) + '">' + pmgIdCard(p, {
+    have: p.me ? pmgMyAch() : p.achievements || [], lead: top === p && (p.week_xp || 0) > 0, close: 'pl',
+    stats: [[p.level + (p.stars ? ' ★' + p.stars : ''), 'уровень'], [pmgFmtXp(p.week_xp), 'XP за неделю'], [p.streak || 0, 'огонёк', pmgFlameSvg(p.streak, 18, { p })]],
+    foot: study + (p.me ? '<button class="btn small" data-act="tab" data-tab="profile">Изменить карточку</button>' : p.cheer ? '<button class="btn small" data-act="cheer" data-v="' + pmgEsc(p.id) + '">Подбодрить</button>' : '')
+  }) + '</div>';
 }
 
 function pmgBoardBlock(players, data) {
@@ -381,10 +397,9 @@ function pmgBoardBlock(players, data) {
   const goal = data.goal && data.goal.ok ? data.goal : null;
   return '<section class="card board"><div class="card-head"><h3>Рейтинг</h3>' + pmgSeg('bmode', mode, [['week', 'Неделя'], ['season', 'Сезон']], { cls: 'mini' }) + '</div>' +
     '<ol class="board-list">' + list.map((p, i) => {
-      const eq = p.equipped || {};
-      const r = rk[i];
+      const r = rk[i], title = pmgItemName('title', pmgLook(p).title);
       return '<li class="' + (p.me ? 'me' : '') + (pmg.arenaSel === p.id ? ' on' : '') + '" style="--i:' + i + '" data-act="pl" data-v="' + pmgEsc(p.id) + '" role="button" tabindex="0"><span class="bl-pos' + (r <= 3 && (p[key] || 0) > 0 ? ' top' + r : '') + '">' + r + '</span>' + pmgAvatar(p, 36) +
-        '<span class="bl-name"><b>' + pmgEsc(p.nick) + '</b><small>' + (eq.title && eq.title !== 'none' ? pmgEsc(PMG_TITLE_NAMES[eq.title]) + ' · ' : '') + 'ур. ' + p.level + (p.streak ? ' · ' + pmgFlameSvg(p.streak, 13) + p.streak : '') + '</small></span>' +
+        '<span class="bl-name"><b>' + pmgNick(p) + '</b><small><span>' + (pmgLook(p).title !== 'none' ? pmgEsc(title) + ', ' : '') + 'уровень ' + p.level + '</span>' + (p.streak ? '<span class="bl-fl">' + pmgFlameSvg(p.streak, 14, { p }) + p.streak + '</span>' : '') + '</small></span>' +
         '<b class="bl-xp">' + pmgFmtXp(p[key]) + '</b></li>';
     }).join('') + '</ol>' + (mode === 'week' ? '<p class="muted small">Неделя обнуляется в понедельник в 00:00. Трое лучших недели получают кубок.</p>' : '') +
     (goal ? pmgGoalBar(goal, players) : '') + '</section>';
@@ -411,11 +426,11 @@ function pmgFeedText(f) {
 
 function pmgFeedBlock(data) {
   const feed = data.feed || [];
-  const unlocked = pmgUnlocked(pmgGV() ? pmgGV().level.level : 1).reaction;
+  const unlocked = Object.keys(PMG_REACTIONS).filter((k) => pmgBagNow().reactions.has(k));
   return '<section class="card feed"><div class="card-head"><h3>Лента</h3><span class="muted">только события игры, оценок здесь нет</span></div>' +
     (feed.length ? '<ul class="feed-list">' + feed.map((f, i) => {
       const a = f.kind === 'achievement' ? PMG_ACHIEVEMENTS.find((x) => x.code === (f.payload || {}).code) : null;
-      const ic = a ? pmgMedalSvg(a, 32) : f.kind === 'streak' ? pmgFlameSvg((f.payload || {}).days || 7, 28) : f.kind === 'level' ? pmgRewardIcon({ kind: 'anim' }, 30) : pmgAvatarSvg('planet-' + (1 + (pmgHash(f.nick) % 24)), 30);
+      const ic = a ? pmgMedalSvg(a, 32) : f.kind === 'streak' ? pmgFlameSvg((f.payload || {}).days || 7, 28) : f.kind === 'level' ? pmgE3d('party', 30) : pmgAvatarSvg('planet-' + (1 + (pmgHash(f.nick) % 24)), 30);
       const rx = f.reactions || {};
       return '<li style="--i:' + i + '"><span class="fd-ic">' + ic + '</span><div class="fd-main"><span>' + pmgFeedText(f) + '</span><small class="muted">' + pmgAgo(f.created_at) + '</small>' +
         '<div class="reacts">' + unlocked.map((k) => '<button class="react' + (f.my_reaction === k ? ' on' : '') + '" data-act="react" data-feed="' + f.id + '" data-v="' + (f.my_reaction === k ? '' : k) + '" data-tip="' + PMG_REACTIONS[k] + '">' + pmgReactionIcon(k, 16) + (rx[k] ? '<span>' + rx[k] + '</span>' : '') + '</button>').join('') + '</div></div></li>';
@@ -430,8 +445,8 @@ function pmgMembersBlock(players, g) {
   list.forEach((p) => {
     const sleep = now - new Date(p.last_seen).getTime() > 14 * 864e5;
     const role = { owner: 'создатель', helper: 'помощник', member: 'участник' }[p.role];
-    h += '<li class="' + (sleep ? 'sleep' : '') + (p.me ? ' me' : '') + (pmg.arenaSel === p.id ? ' on' : '') + '"><button class="mem-who" data-act="pl" data-v="' + pmgEsc(p.id) + '" aria-label="Открыть карточку: ' + pmgEsc(p.nick) + '">' + pmgAvatar(p, 36) + '<span class="mem-name"><b>' + pmgEsc(p.nick) + '</b><small>' + role + ' · в группе с ' + new Date(p.joined_at).toLocaleDateString('ru-RU', { day: 'numeric', month: 'short' }) + '</small></span></button>' +
-      '<span class="mem-lv">ур. ' + p.level + (p.stars ? ' ★' + p.stars : '') + '</span><span class="mem-fl">' + pmgFlameSvg(p.streak, 14) + p.streak + '</span><span class="mem-seen">' + (sleep ? 'спит' : pmgAgo(p.last_seen)) + '</span>';
+    h += '<li class="' + (sleep ? 'sleep' : '') + (p.me ? ' me' : '') + (pmg.arenaSel === p.id ? ' on' : '') + '"><button class="mem-who" data-act="pl" data-v="' + pmgEsc(p.id) + '" aria-label="Открыть карточку: ' + pmgEsc(p.nick) + '">' + pmgAvatar(p, 36) + '<span class="mem-name"><b>' + pmgNick(p) + '</b><small>' + role + ' · в группе с ' + new Date(p.joined_at).toLocaleDateString('ru-RU', { day: 'numeric', month: 'short' }) + '</small></span></button>' +
+      '<span class="mem-lv">ур. ' + p.level + (p.stars ? ' ★' + p.stars : '') + '</span><span class="mem-fl">' + pmgFlameSvg(p.streak, 14, { p }) + p.streak + '</span><span class="mem-seen">' + (sleep ? 'спит' : pmgAgo(p.last_seen)) + '</span>';
     if ((owner || helper) && !p.me && p.role !== 'owner') {
       const acts = [];
       if (owner) acts.push(p.role === 'helper' ? ['member', 'Снять помощника'] : ['helper', 'Сделать помощником']);
@@ -477,6 +492,16 @@ function pmgPassPoll() {
 }
 
 // ---------- Действия ----------
+// Надеть предмет. Пустой id — снять. Экран меняем сразу, сервер догонит.
+async function pmgEquip(kind, id) {
+  const eq = { ...pmgEquipped() };
+  if (id && id !== PMG_LOOK_DEFAULT[kind]) eq[kind] = id; else delete eq[kind];
+  pmg.tryOn = null;
+  const saved = pmgSetProfile({ equipped: eq }, { equipped: eq });
+  pmgApplyTheme(); pmgRender(true, true);
+  await saved;
+}
+
 async function pmgSetProfile(p, local) {
   pmg.profile = { ...pmgProfile(), ...local };
   await pmgStorageSet({ pmg_profile: pmg.profile });
@@ -492,12 +517,11 @@ async function pmgPassAct(act, t) {
     case 'pass-node': pmg.passNode = +v; pmgRender(true, true); return true;
     case 'qtab': pmg.questTab = v; pmgRender(true, true); return true;
     case 'reroll': { t.disabled = true; const r = await pmgGameMsg('reroll', { group: v }); if (!r.ok) t.disabled = false; return true; }
+    case 'track-go': { const x = pmgQ('.track-scroll'); if (x) x.scrollBy({ left: +v * x.clientWidth * .8, behavior: pmgReduced() ? 'auto' : 'smooth' }); return true; }
+    case 'fx-demo': pmgFxAt(t, v, 1.3); return true;
     case 'equip': {
-      const kind = t.dataset.kind;
-      if (kind === 'avatar') { await pmgSetProfile({ avatar: v || 'planet-1' }, { avatar: v || 'planet-1' }); pmgRender(true, true); return true; }
-      const eq = { ...pmgEquipped(), [kind]: v || undefined };
-      await pmgSetProfile({ equipped: eq }, { equipped: eq });
-      pmgApplyTheme(); pmgRender(true, true); return true;
+      if (t.closest('.lvl-up')) { t.textContent = 'Надето'; t.disabled = true; }
+      await pmgEquip(t.dataset.kind, v); return true;
     }
     case 'start-season': {
       const inp = pmgQ('[data-act="nick-in"]'), nick = (inp ? inp.value : '').trim();
@@ -553,7 +577,7 @@ async function pmgPassAct(act, t) {
     case 'pl': {
       pmg.arenaSel = v && v !== pmg.arenaSel ? v : null;
       pmgRender(true, true);
-      // Выбрали в списке (не на лесенке) — показать карточку игрока, она выше списка
+      // Выбрали в списке (не на пьедестале) — показать карточку игрока, она выше списка
       if (pmg.arenaSel && !t.classList.contains('st-col')) { const c = pmgQ('.player-card'); if (c) c.scrollIntoView({ block: 'nearest', behavior: pmgReduced() ? 'auto' : 'smooth' }); }
       return true;
     }
@@ -616,9 +640,8 @@ async function pmgPassAct(act, t) {
       return true;
     }
     case 'avatar': {
-      await pmgSetProfile({ avatar: v }, { avatar: v });
-      if (pmgProfile().photoLocal) { /* фото важнее аватара — аватар виден, если фото убрать */ }
-      pmgRender(true, true); return true;
+      const saved = pmgSetProfile({ avatar: v }, { avatar: v });
+      pmgRender(true, true); await saved; return true;
     }
     case 'photo-delete': {
       pmg.profile = { ...pmgProfile(), photoLocal: null }; await pmgStorageSet({ pmg_profile: pmg.profile });
@@ -737,11 +760,11 @@ function pmgPassAfterRender() {
   const track = pmgQ('.track-scroll');
   if (track && !track.dataset.placed) {
     track.dataset.placed = 1;
-    const cur = track.querySelector('.tn.sel') || track.querySelector('.tn.cur');
-    if (cur) track.scrollLeft = cur.offsetLeft - track.clientWidth / 2 + cur.offsetWidth / 2;
-    track.addEventListener('wheel', (e) => { if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) { track.scrollLeft += e.deltaY; e.preventDefault(); } }, { passive: false });
+    // Сам ещё не выбирал — показываем, где стоишь и что впереди; выбрал — ставим выбранное посередине
+    const sel = pmg.passNode && track.querySelector('.tk-c.sel'), cur = track.querySelector('.tk-c.cur');
+    if (sel) track.scrollLeft = sel.offsetLeft - track.clientWidth / 2 + sel.offsetWidth / 2;
+    else if (cur) track.scrollLeft = cur.offsetLeft - Math.min(210, track.clientWidth * .24);
   }
-  pmgStairsAfter(pmg.root);
   pmgPlayGains();
 }
 
@@ -749,8 +772,8 @@ function pmgPassAfterRender() {
 const PMG_STREAK_WEEK = ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'];
 function pmgStreakCaption(k) {
   const n = k.days;
-  const mile = { 1: 'Огонёк зажёгся. Загляни завтра — он подрастёт.', 3: 'Три дня подряд — огонёк разгорается.', 7: 'Целая неделя! Огонёк стал красным.',
-    14: 'Две недели без перерыва. Это уже привычка.', 21: 'Три недели! Огонёк сменил цвет.', 30: 'Месяц подряд. Мало кто так может.', 50: 'Полсотни дней. Легенда класса.', 100: 'Сто дней подряд. Без слов.' };
+  const mile = { 1: 'Огонёк зажёгся. Загляни завтра — он подрастёт.', 3: 'Три дня подряд — огонёк разгорается.', 7: 'Целая неделя! От огонька полетели искры.',
+    14: 'Две недели без перерыва. Это уже привычка.', 21: 'Три недели! Огонёк разгорелся в полную силу.', 30: 'Месяц подряд. Мало кто так может.', 50: 'Полсотни дней. Легенда класса.', 100: 'Сто дней подряд. Без слов.' };
   if (mile[n]) return mile[n];
   if (n % 10 === 0) return n + ' дней — круглое число. Так держать.';
   if (k.restLeft) return 'Пропустишь один день на неделе — сработает передышка.';
@@ -758,7 +781,7 @@ function pmgStreakCaption(k) {
   return 'Передышку на этой неделе уже потратил — заходи завтра обязательно.';
 }
 function pmgStreakDot(st, i) {
-  const ic = st === 'on' || st === 'today' ? pmgFlameSvg(7, 18) : st === 'frozen' ? '<svg viewBox="0 0 20 20" width="16" height="16"><path d="M10 2v16M3 6l14 8M3 14l14-8" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>' :
+  const ic = st === 'on' || st === 'today' ? pmgFlameSvg(7, 20) : st === 'frozen' ? '<svg viewBox="0 0 20 20" width="16" height="16"><path d="M10 2v16M3 6l14 8M3 14l14-8" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>' :
     st === 'rest' ? '<b>z</b>' : st === 'miss' ? '<svg viewBox="0 0 20 20" width="12" height="12"><path d="M5 5l10 10M15 5L5 15" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>' : '';
   return '<li class="sk-d ' + st + '" style="--i:' + i + '"><span class="sk-dot">' + ic + '</span><small>' + PMG_STREAK_WEEK[i] + '</small></li>';
 }
@@ -771,16 +794,16 @@ function pmgStreakScene(k, done) {
   el.className = 'streak-scene' + (calm ? ' calm' : '') + (n >= 7 ? ' hot' : '');
   const sparks = Array.from({ length: 14 }, (_, i) => '<i style="--a:' + (i * 360 / 14) + 'deg;--d:' + (60 + (i % 3) * 18) + 'px;--c:' + ['#FF9F0A', '#FFD60A', '#FF6B35', '#FFB340'][i % 4] + '"></i>').join('');
   el.innerHTML = '<div class="sk-box" role="dialog" aria-label="Огонёк: ' + n + ' ' + pmgPlural(n, ['день', 'дня', 'дней']) + ' подряд">' +
-    '<div class="sk-flame"><div class="sk-burst">' + sparks + '</div>' + pmgFlameSvg(Math.max(n, 3), 120) + '</div>' +
+    '<div class="sk-flame"><div class="sk-burst">' + sparks + '</div>' + pmgFlameSvg(n, 124, { live: true }) + '</div>' +
     '<div class="sk-num"><span class="sk-roll"><b>' + from + '</b><b>' + n + '</b></span></div>' +
     '<div class="sk-label">' + pmgPlural(n, ['день', 'дня', 'дней']) + ' подряд</div>' +
     (week.length ? '<ol class="sk-week">' + week.map((d, i) => pmgStreakDot(i === todayIdx && !calm ? 'today' : d.st, i)).join('') + '</ol>' : '') +
-    '<p class="sk-cap">' + pmgEsc(pmgStreakCaption(k)) + (k.mult > 1 ? '<br><small>Бонус к опыту ×' + k.mult + '</small>' : '') + '</p>' +
+    '<p class="sk-cap">' + pmgEsc(pmgStreakCaption(k)) + (k.mult > 1 ? '<br><small>Очков за задания больше в ' + String(k.mult).replace('.', ',') + ' раза</small>' : '') + '</p>' +
     '<button class="btn primary" data-act="streak-close">Продолжить</button></div>';
   panel.appendChild(el);
   pmg.streakDone = done;
   if (calm) return;
-  setTimeout(() => el.classList.add('lit'), 650);
+  setTimeout(() => { el.classList.add('lit'); if ([3, 7, 14, 21, 30, 50, 100].includes(n)) pmgCelebrate(panel, pmgMyFx()); }, 650);
   setTimeout(() => { const d = el.querySelectorAll('.sk-d')[todayIdx]; if (d) { d.className = 'sk-d on pop'; } }, 1150);
 }
 function pmgStreakClose() {
@@ -897,27 +920,33 @@ function pmgGainsClose() {
   if (pmg.gainDone) { const d = pmg.gainDone; pmg.gainDone = null; d(); }
 }
 
+// Окно нового уровня: цифра докручивается на картинке сезона, под ней переворачиваются награды.
 function pmgLevelUp(from, to) {
   const panel = pmgQ('.panel'); if (!panel || pmgQ('.lvl-up')) return;
-  const G = pmgGV();
-  const rewards = []; for (let l = from + 1; l <= to; l++) pmgRewardsAt(l, G.season).forEach((r) => rewards.push({ ...r, l }));
-  const show = rewards.filter((r) => r.kind !== 'sticker').concat(rewards.filter((r) => r.kind === 'sticker')).slice(0, 6);
+  const G = pmgGV(), calm = pmgReduced();
+  let all = [], crystals = 0;
+  for (let l = from + 1; l <= to; l++) pmgRewardsAt(l, G.season).forEach((r) => { if (r.kind === 'crystal') crystals += r.n; else all.push(r); });
+  all.sort((a, b) => b.r - a.r || PMG_KIND_RANK.indexOf(a.kind) - PMG_KIND_RANK.indexOf(b.kind));
+  if (crystals) all.splice(Math.min(all.length, 5), 0, { kind: 'crystal', id: 'c', r: 1, name: crystals + ' ' + pmgPlural(crystals, ['кристалл', 'кристалла', 'кристаллов']) });
+  const show = all.slice(0, 6), more = all.length - show.length;
   const el = document.createElement('div');
-  el.className = 'lvl-up' + (pmgReduced() ? ' calm' : '');
-  const sparks = Array.from({ length: 18 }, (_, i) => '<i style="--a:' + (i * 20) + 'deg;--c:' + ['#6366F1', '#8B5CF6', '#14B8A6'][i % 3] + '"></i>').join('');
-  el.innerHTML = '<div class="lu-box"><div class="lu-burst">' + sparks + '</div><div class="lu-ring"><b class="lu-num">' + from + '</b></div>' +
-    '<div class="lu-title">Уровень ' + to + (to - from > 1 ? '<small>+' + (to - from) + ' ' + pmgPlural(to - from, ['уровень', 'уровня', 'уровней']) + '</small>' : '') + '</div>' +
-    '<div class="lu-cards">' + show.map((r, i) => '<div class="lu-card" style="--i:' + i + '"><div class="lu-back">' + PMG_LOGO + '</div><div class="lu-front">' + pmgRewardIcon(r, 52) + '<span>' + pmgEsc(r.name) + '</span>' +
-      (['frame', 'title', 'theme', 'aura', 'skin', 'bgpack'].includes(r.kind) ? '<button class="btn small" data-act="equip" data-kind="' + r.kind + '" data-v="' + r.id + '">Надеть</button>' : '') + '</div></div>').join('') + '</div>' +
+  el.className = 'lvl-up sz-' + G.season.theme + (calm ? ' calm' : '');
+  el.innerHTML = '<div class="lu-box" role="dialog" aria-label="Новый уровень: ' + to + '"><div class="lu-top"><img src="' + pmgArtUrl('cv-' + pmgSeasonArt(G.season.theme).cover) + '" alt=""><span class="lu-ray"></span><b class="lu-num">' + (calm ? to : from) + '</b><span class="lu-title">' + (to - from > 1 ? 'Сразу ' + (to - from) + ' ' + pmgPlural(to - from, ['уровень', 'уровня', 'уровней']) : 'Новый уровень') + '</span></div>' +
+    '<div class="lu-cards n' + show.length + '">' + show.map((r, i) => '<div class="lu-card r' + r.r + '" style="--i:' + i + '"><div class="lu-back">' + PMG_LOGO + '</div><div class="lu-front"><span class="lu-art">' + pmgItemArt(r.kind, r.id, 60) + '</span><span class="lu-name">' + pmgEsc(r.name) + '</span>' +
+      (PMG_KINDS[r.kind] ? '<button class="btn small" data-act="equip" data-kind="' + r.kind + '" data-v="' + r.id + '">Надеть</button>' : '') + '</div></div>').join('') + '</div>' +
+    (more > 0 ? '<p class="muted small">И ещё ' + more + ' ' + pmgPlural(more, ['награда', 'награды', 'наград']) + ' в профиле.</p>' : '') +
     '<button class="btn primary" data-act="lvl-close">Дальше</button></div>';
   panel.appendChild(el);
-  const num = el.querySelector('.lu-num');
-  if (!pmgReduced()) {
-    let cur = from;
-    const tick = () => { if (cur < to) { cur++; num.textContent = cur; num.classList.remove('roll'); void num.offsetWidth; num.classList.add('roll'); setTimeout(tick, Math.max(90, 500 / (to - from))); } };
-    setTimeout(tick, 650);
-  } else num.textContent = to;
   pmg.lvlTo = to;
+  if (calm) return;
+  const num = el.querySelector('.lu-num');
+  let cur = from;
+  const tick = () => {
+    if (cur >= to) return pmgCelebrate(panel, pmgMyFx());
+    cur++; num.textContent = cur; num.classList.remove('roll'); void num.offsetWidth; num.classList.add('roll');
+    setTimeout(tick, Math.max(90, 500 / (to - from)));
+  };
+  setTimeout(tick, 600);
 }
 
 function pmgLevelClose() {
@@ -925,4 +954,46 @@ function pmgLevelClose() {
   if (el) { el.classList.add('out'); setTimeout(() => el.remove(), 300); }
   if (pmg.lvlTo) { pmgGameMsg('ack', { upTo: pmg.gainsSeen || 0, level: pmg.lvlTo }); if (pmg.game) pmg.game.seenLevel = pmg.lvlTo; pmg.lvlTo = 0; }
   setTimeout(pmgMaybeStreak, 500);
+}
+
+// ---------- Галочка домашки ----------
+// Эффект из середины элемента.
+function pmgFxAt(el, kind, power) {
+  const r = el.getBoundingClientRect();
+  pmgBurst(pmgQ('.panel'), r.left + r.width / 2, r.top + r.height / 2, kind || pmgMyFx(), power);
+}
+
+// Отметили задание: частицы из галочки и подпись «Осталось 2». Закрыли весь день — праздник на всю панель.
+// Чем больше заданий подряд, тем сильнее вспышка.
+function pmgHwCheer(input) {
+  const panel = pmgQ('.panel'), box = input.parentElement.querySelector('.check') || input;
+  if (!panel) return;
+  const now = Date.now(), items = pmgHomework(), it = items.find((i) => i.key === input.dataset.key);
+  pmg.hwCombo = now - (pmg.hwComboAt || 0) < 12000 ? (pmg.hwCombo || 0) + 1 : 1;
+  pmg.hwComboAt = now;
+  const today = pmgToday().getTime(), due = it && it.due ? it.due.getTime() : 0;
+  const mates = !it ? [] : due && due < today ? items.filter((i) => i.due && i.due.getTime() < today && i.due.getTime() >= today - 7 * PMG_DAY) : items.filter((i) => (i.due ? i.due.getTime() : 0) === due);
+  const left = mates.filter((i) => !i.done).length, at = box.getBoundingClientRect();
+  pmgTickPop(box);
+  pmgFxAt(box, null, Math.min(2, .85 + pmg.hwCombo * .2));
+  if (it && !left) { setTimeout(() => pmgHwFinish(it, mates.length, due && due < today), pmgReduced() ? 0 : 420); return; }
+  const chip = document.createElement('div');
+  chip.className = 'hw-chip'; chip.setAttribute('role', 'status');
+  chip.textContent = (pmg.hwCombo > 2 ? pmg.hwCombo + ' подряд! ' : '') + (left ? 'Осталось ' + left : 'Готово');
+  panel.appendChild(chip);
+  const pr = panel.getBoundingClientRect(), cr = chip.getBoundingClientRect();
+  chip.style.left = Math.min(pr.width - cr.width - 12, at.left - 6 - pr.left) + 'px'; chip.style.top = at.top - cr.height - 12 - pr.top + 'px';
+  setTimeout(() => chip.remove(), 1500);
+}
+
+function pmgHwFinish(it, n, debts) {
+  const panel = pmgQ('.panel'); if (!panel || pmgQ('.hw-fin')) return;
+  const all = !pmgHomework().some((i) => !i.done && i.due && i.due >= pmgToday());
+  const el = document.createElement('div');
+  el.className = 'hw-fin' + (pmgReduced() ? ' calm' : ''); el.setAttribute('role', 'status');
+  el.innerHTML = '<div class="hf-box"><span class="hf-ok"><svg viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="28" pathLength="1"/><path d="M20 33.500l8.500 8.500L45 24" pathLength="1"/></svg></span><b>' +
+    (debts ? 'Долгов больше нет' : all ? 'Вся домашка сделана' : it.due ? 'Домашка на ' + (it.due.getTime() === pmgToday().getTime() ? 'сегодня' : pmgEsc(pmgDayAcc(it.due))) + ' готова' : 'Готово') + '</b><span>' + n + ' ' + pmgPlural(n, ['задание', 'задания', 'заданий']) + '. Можно отдыхать</span></div>';
+  panel.appendChild(el);
+  pmgCelebrate(panel, pmgMyFx());
+  setTimeout(() => { el.classList.add('out'); setTimeout(() => el.remove(), 320); }, 2600);
 }

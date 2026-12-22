@@ -1,103 +1,106 @@
-// Вкладка «Профиль»: кто я в Gradely Pass — аватар, ник, награды, что видят друзья и мои данные.
-// Одна и та же вкладка в расширении и в приложении на телефоне. Разделы открываются по одному,
-// чтобы не рисовать сразу все позы, наклейки и награды (это и понятнее, и легче для памяти).
+// Вкладка «Профиль»: своя карточка, мастерская оформления, что видят друзья и мои данные.
+// Одна и та же вкладка в расширении и в приложении на телефоне. Рисуется только открытый раздел мастерской.
 
-const PMG_PROF_SECTIONS = [['look', 'Внешность'], ['rewards', 'Награды'], ['privacy', 'Что видят друзья'], ['data', 'Мои данные']];
-const PMG_LOOK_PARTS = [['photo', 'Фото'], ['sticker', 'Аватар']];
-const PMG_EQUIP_KINDS = [
-  ['frame', 'Рамка', 'обводка аватара в рейтинге'],
-  ['title', 'Титул', 'подпись под ником'],
-  ['theme', 'Тема', 'цвет кнопок и акцентов Gradely'],
-  ['aura', 'Аура', 'свечение вокруг фигурки'],
-  ['skin', 'Карточка', 'вид твоей карточки у друзей'],
-  ['bgpack', 'Фон', 'значки за карточками']
-];
-const PMG_EQUIP_NAMES = {
-  theme: { default: 'Gradely', mint: 'Мята', sunset: 'Закат', midnight: 'Полночь', aurora: 'Аврора' },
-  skin: { default: 'Обычная', notebook: 'Тетрадь', holo: 'Голограмма' },
-  bgpack: { glyphs: 'Без фона', space: 'Стикеры', chem: 'Химия', formulas: 'Формулы' }
+const PMG_PROF_SECTIONS = [['look', 'Оформление'], ['privacy', 'Что видят друзья'], ['data', 'Мои данные']];
+const PMG_LOOK_PARTS = [['avatar', 'Аватар'], ['frame', 'Рамка'], ['nick', 'Ник'], ['cover', 'Обложка'], ['badge', 'Значок'], ['title', 'Титул'], ['fx', 'Галочка'], ['flame', 'Огонёк'], ['theme', 'Цвет']];
+const PMG_PART_NOTE = {
+  fx: 'Что вылетает из галочки, когда отмечаешь домашку. Нажми, чтобы посмотреть.',
+  flame: 'Твой огонёк в Pass и в рейтинге группы.',
+  theme: 'Цвет кнопок и полосок в Gradely. Его видишь только ты.',
+  badge: 'Маленький значок рядом с ником. Достижения тоже можно надеть.',
+  title: 'Подпись под ником.', frame: 'Обводка аватара в рейтинге и на карточке.', nick: 'Как написан твой ник.', cover: 'Картинка на карточке.'
 };
-
-function pmgEquipNames(kind) {
-  if (kind === 'frame') return PMG_FRAME_NAMES;
-  if (kind === 'title') return PMG_TITLE_NAMES;
-  if (kind === 'aura') { const G = pmgGV(); return { none: 'Без ауры', glow: 'Свечение', orbit: 'Орбита', season: G ? G.season.aura : 'Сезонная' }; }
-  return PMG_EQUIP_NAMES[kind] || {};
-}
 
 // Друзья видят только то, что включено. Шаги и дуэли из Gradely убраны — всегда выключены.
 function pmgPrivacyOf(prof) {
   return { ...PMG_PRIVACY_DEFAULT, ...((prof && prof.privacy) || {}), steps: false, duels: false };
 }
 
-// Ближайшая награда этого вида, которая ещё закрыта.
-function pmgNextUnlock(kind, level) {
-  for (let l = level + 1; l <= 50; l++) {
-    const r = (PMG_REWARDS[l] || []).find((x) => x.kind === kind);
-    if (r) return { level: l, name: r.name };
-  }
-  return null;
-}
-
 function pmgProfileView() {
   const prof = pmgProfile();
   if (!prof.created) return '<div class="prof">' + pmgStartView() + '</div>';
   pmgPrivacyFix();
-  const sec = pmg.profSec || 'look';
-  let h = '<div class="prof">' + pmgProfHero();
-  h += pmgSeg('prof-sec', sec, PMG_PROF_SECTIONS, { tag: 'nav', cls: 'prof-nav', aria: 'Разделы профиля' });
+  const sec = PMG_PROF_SECTIONS.some(([k]) => k === pmg.profSec) ? pmg.profSec : 'look';
+  let h = '<div class="prof">' + pmgProfCard() + '<div class="prof-bar">' + pmgSeg('prof-sec', sec, PMG_PROF_SECTIONS, { tag: 'nav', cls: 'prof-nav', aria: 'Разделы профиля' });
+  if (sec === 'look') h += '<span class="cry still" data-tip="Кристаллы дают за уровни Pass">' + pmgArt('crystal', 18) + '<b data-count-int="' + pmgBagNow().crystals + '">' + pmgFmtXp(pmgBagNow().crystals) + '</b></span>';
+  h += '</div>';
   if (sec === 'look') h += pmgProfLook();
-  if (sec === 'rewards') h += pmgProfRewards();
   if (sec === 'privacy') h += pmgProfPrivacy();
   if (sec === 'data') h += pmgProfData();
   return h + '</div>';
 }
 
-// Шапка: фигурка, ник (можно поменять прямо здесь), уровень и огонёк.
-function pmgProfHero() {
-  const prof = pmgProfile(), eq = pmgEquipped(), G = pmgGV();
-  const me = { id: 'me', nick: prof.nick || 'я', avatar: prof.avatar || 'planet-1', photoUrl: prof.photoLocal || null, equipped: eq };
-  const title = eq.title && eq.title !== 'none' ? PMG_TITLE_NAMES[eq.title] : '';
-  const have = G ? new Set((pmg.game && pmg.game.achAll) || G.achievements).size : 0;
+// ---------- Живая карточка ----------
+function pmgProfCard() {
+  const G = pmgGV(), me = pmgMe(), T = pmg.tryOn, look = pmgLook(me);
+  if (T) look[T.kind] = T.id;
   const nick = pmg.nickEdit
-    ? '<div class="prof-nick-edit"><input class="in" data-act="nick-edit" maxlength="16" value="' + pmgEsc(prof.nick || '') + '" aria-label="Ник"><button class="btn small primary" data-act="nick-save">Сохранить</button><button class="btn small" data-act="nick-cancel">Отмена</button></div>'
-    : '<h2 class="prof-nick">' + pmgEsc(prof.nick || 'Без ника') + '<button class="link sm" data-act="nick-open">изменить</button></h2>';
-  return '<section class="card prof-hero"><div class="prof-fig">' + pmgAvatar(me, 96) + '</div>' +
-    '<div class="prof-main">' + nick + (title ? '<span class="prof-title">' + pmgEsc(title) + '</span>' : '') +
-    (G ? '<div class="prof-stats"><span><b>' + G.level.level + '</b>уровень</span><span><b>' + pmgFmtXp(G.xp) + '</b>XP за сезон</span>' +
-      '<span><b>' + G.streak.days + '</b>' + pmgPlural(G.streak.days, ['день', 'дня', 'дней']) + ' огонёк</span><span><b>' + have + '</b>из ' + PMG_ACHIEVEMENTS.length + ' достижений</span></div>' : '') +
-    '<p class="muted small">Так тебя видят друзья в группе. Оценки, домашку и ФИО не видит никто.</p></div></section>';
+    ? '<div class="prof-nick-edit"><input class="in" data-act="nick-edit" maxlength="16" value="' + pmgEsc(pmgProfile().nick || '') + '" aria-label="Ник"><button class="btn small primary" data-act="nick-save">Сохранить</button><button class="btn small" data-act="nick-cancel">Отмена</button></div>'
+    : '<h2 class="idc-nick">' + pmgNick(me, { look, live: true, b: 24 }) + '<button class="link sm" data-act="nick-open">изменить</button></h2>';
+  const stats = G ? [[G.level.level + (G.level.stars ? ' ★' + G.level.stars : ''), 'уровень'], [pmgFmtXp(G.xp), 'XP за сезон'], [G.streak.days, 'огонёк', pmgFlameSvg(G.streak.days, 20, { skin: look.flame, live: !!(T && T.kind === 'flame') })]] : [];
+  return '<div class="prof-top">' + pmgIdCard(me, { look, have: pmgMyAch(), stats, nick, size: 100, foot: T ? pmgTryBar(T) : '' }) + '</div>';
 }
 
-// Внешность: фото, поза, цвет, наклейка — по одному разделу за раз.
+// Примерка: предмет ещё не открыт, но на карточке уже видно, как он сидит. Здесь же написано, как его получить.
+function pmgHow(kind, id) { return pmgHowTo(kind, id, pmgBagNow(), pmgGV() ? pmgGV().season : null, pmgIso(new Date())); }
+
+function pmgTryBar(T) {
+  const how = pmgHow(T.kind, T.id), bag = pmgBagNow(), key = 'buy:' + T.kind + ':' + T.id;
+  let text = '', btn = '';
+  if (how.type === 'level') text = 'Откроется на ' + how.level + '-м уровне Pass.';
+  else if (how.type === 'ach') text = how.ach.secret ? 'Это значок за секретное достижение.' : 'Значок за достижение: ' + how.ach.desc + '.';
+  else if (how.type === 'later') text = how.season ? 'Появится в сезоне «' + how.season.name + '» с ' + pmgShortIso(how.season.starts) + ', на ' + how.level + '-м уровне.' : 'Этот предмет был наградой прошлого сезона.';
+  else if (how.type === 'price') {
+    const need = how.price - bag.crystals;
+    if (need > 0) text = 'Стоит ' + pmgFmtXp(how.price) + '. Не хватает ' + pmgFmtXp(need) + ' ' + pmgPlural(need, ['кристалла', 'кристаллов', 'кристаллов']) + ', их дают за уровни Pass.';
+    else btn = '<button class="btn small primary" data-act="buy" data-kind="' + T.kind + '" data-v="' + T.id + '">' + (pmg.confirm === key ? 'Точно? Нажми ещё раз' : 'Купить за ' + how.price + ' ' + pmgArt('crystal', 16)) + '</button>';
+  }
+  return '<div class="try"><span><b>Примерка: ' + pmgEsc(PMG_KINDS[T.kind].one.toLowerCase() + ' «' + pmgItemName(T.kind, T.id) + '»') + '</b>' + (text ? '<small>' + pmgEsc(text) + '</small>' : '') + '</span>' + btn + '<button class="btn small" data-act="try-off">Снять</button></div>';
+}
+
+// ---------- Мастерская ----------
 function pmgProfLook() {
-  const prof = pmgProfile(), eq = pmgEquipped();
-  const part = pmg.lookPart && PMG_LOOK_PARTS.some(([k]) => k === pmg.lookPart) ? pmg.lookPart : 'photo';
-  const me = { id: 'me', nick: prof.nick || 'я', avatar: prof.avatar || 'planet-1', photoUrl: prof.photoLocal || null, equipped: eq };
-  let h = '<section class="card prof-look">' + pmgSeg('look-part', part, PMG_LOOK_PARTS, { cls: 'mini look-nav' });
-  if (part === 'photo') {
-    h += '<div class="look-photo"><label class="btn primary"><input type="file" accept="image/*" data-act="photo-file" hidden>' + (prof.photoLocal ? 'Выбрать другое фото' : 'Загрузить фото') + '</label>' +
-      (prof.photoLocal ? '<button class="btn" data-act="photo-delete">Убрать фото</button>' : '') + '</div>' +
-      '<p class="muted small">Фото станет твоим аватаром в группе. Обрежешь его в круг прямо здесь — оригинал никуда не уходит. Видно только участникам твоих групп. Без фото будет зверёк из вкладки «Аватар».</p>';
-  }
-  if (part === 'sticker') {
-    const av = ['planet-1'].concat(Array.from({ length: 23 }, (_, i) => 'planet-' + (i + 2)));
-    h += '<p class="muted small">' + (prof.photoLocal ? 'Зверёк будет вместо фото, если фото убрать.' : 'Твой аватар в группе и рядом с ником.') + '</p><div class="av-grid">' +
-      av.slice(0, PMG_AV_COUNT).map((a) => '<button class="av-pick' + (pmgAvatarIndex(me.avatar) === pmgAvatarIndex(a) ? ' on' : '') + '" data-act="avatar" data-v="' + a + '" aria-label="Аватар">' + pmgAvatarSvg(a, 52) + '</button>').join('') + '</div>';
-  }
-  return h + '</section>';
+  const part = PMG_LOOK_PARTS.some(([k]) => k === pmg.lookPart) ? pmg.lookPart : 'frame';
+  let h = '<section class="card prof-look"><nav class="lk-nav" aria-label="Что поменять">' + PMG_LOOK_PARTS.map(([k, l]) => '<button class="' + (k === part ? 'on' : '') + '" aria-pressed="' + (k === part) + '" data-act="look-part" data-v="' + k + '">' + l + '</button>').join('') + '</nav>';
+  h += '<div class="lk-body" data-k="lk-' + part + '">';
+  if (part === 'avatar') h += pmgLookAvatar();
+  else h += '<p class="muted small">' + PMG_PART_NOTE[part] + '</p>' + pmgLookTiles(part) + (part === 'badge' ? pmgLookShow() : '');
+  return h + '</div></section>';
 }
 
-// Награды Pass: что надето, что ещё можно выбрать, что откроется дальше.
-function pmgProfRewards() {
-  const eq = pmgEquipped(), G = pmgGV(), lv = G ? G.level.level : 1;
-  const un = pmgUnlocked(lv);
-  return '<section class="card prof-rewards"><p class="muted small">Награды открываются с уровнями Pass. Нажми, чтобы надеть.</p>' + PMG_EQUIP_KINDS.map(([kind, label, note]) => {
-    const names = pmgEquipNames(kind), cur = eq[kind] || un[kind][0], next = pmgNextUnlock(kind, lv);
-    return '<div class="rw-row"><div class="rw-label"><b>' + label + '</b><small class="muted">' + note + '</small></div><div class="rw-opts">' +
-      un[kind].map((id) => '<button class="rw-opt' + (cur === id ? ' on' : '') + '" data-act="equip" data-kind="' + kind + '" data-v="' + id + '">' + pmgEsc(names[id] || id) + '</button>').join('') +
-      (next ? '<span class="rw-lock" title="Откроется на ' + next.level + '-м уровне">🔒 ' + pmgEsc(next.name.replace(/^[^«]*«|»$/g, '')) + ' — ур. ' + next.level + '</span>' : '') + '</div></div>';
-  }).join('') + '</section>';
+// Порядок плиток: что есть, что можно купить, что откроется уровнем, остальное.
+const PMG_HOW_RANK = { own: 0, price: 1, level: 2, ach: 3, later: 4 };
+function pmgLookTiles(kind) {
+  const cur = pmgLook(pmgProfile())[kind], T = pmg.tryOn, me = pmgMe();
+  const ids = Object.keys(PMG_ITEMS[kind]);
+  if (!PMG_ITEMS[kind][PMG_LOOK_DEFAULT[kind]]) ids.unshift(PMG_LOOK_DEFAULT[kind]);
+  const list = ids.map((id, i) => ({ id, i, it: PMG_ITEMS[kind][id], how: pmgHow(kind, id) }));
+  const at = (x) => PMG_HOW_RANK[x.how.type] * 1e4 + (x.how.type === 'level' ? x.how.level * 10 : x.how.type === 'price' ? x.how.price : 0);
+  list.sort((a, b) => at(a) - at(b) || a.i - b.i);
+  return '<div class="lk-grid k-' + kind + '">' + list.map(({ id, it, how }) => {
+    const on = cur === id, trying = T && T.kind === kind && T.id === id, own = how.type === 'own';
+    const note = on ? 'Надето' : own ? '' : how.type === 'price' ? pmgArt('crystal', 14) + how.price : how.type === 'level' ? PMG_LOCK + how.level + '-й уровень' : how.type === 'ach' ? PMG_LOCK + 'Достижение' : PMG_LOCK + (how.season ? pmgEsc(how.season.name) : 'Прошлый сезон');
+    return '<button class="lk-t r' + (it ? it.r : 1) + (own ? '' : ' lock') + (on ? ' on' : '') + (trying ? ' try' : '') + '" data-k="t-' + id + '" data-act="look-pick" data-kind="' + kind + '" data-v="' + id + '" aria-pressed="' + on + '">' +
+      '<span class="lk-art">' + pmgItemArt(kind, id, kind === 'cover' ? 120 : kind === 'frame' ? 86 : 68, me) + '</span><b>' + pmgEsc(it ? it.n : PMG_KINDS[kind].none) + '</b><small>' + note + '</small></button>';
+  }).join('') + '</div>';
+}
+
+function pmgLookAvatar() {
+  const prof = pmgProfile(), me = pmgMe(), n = pmgAvatarIndex(me.avatar), bg = pmgLook(prof).avbg;
+  return '<div class="look-photo"><label class="btn primary"><input type="file" accept="image/*" data-act="photo-file" hidden>' + (prof.photoLocal ? 'Выбрать другое фото' : 'Загрузить своё фото') + '</label>' +
+      (prof.photoLocal ? '<button class="btn" data-act="photo-delete">Убрать фото</button>' : '') + '</div>' +
+    '<p class="muted small">Фото видят только участники твоих групп. Обрежешь его здесь же, оригинал никуда не уходит.</p>' +
+    '<h4>' + (prof.photoLocal ? 'Зверёк, если убрать фото' : 'Или выбери зверька') + '</h4><div class="av-grid">' +
+    Array.from({ length: PMG_AV_COUNT }, (_, i) => '<button class="av-pick' + (n === i ? ' on' : '') + '" data-act="avatar" data-v="planet-' + (i + 1) + '" aria-label="Зверёк ' + (i + 1) + '" aria-pressed="' + (n === i) + '">' + pmgAvatarSvg('planet-' + (i + 1), 54, bg) + '</button>').join('') + '</div>' +
+    '<h4>Фон за зверьком</h4>' + pmgLookTiles('avbg');
+}
+
+// Витрина: до трёх полученных достижений на карточке.
+function pmgLookShow() {
+  const own = PMG_ACHIEVEMENTS.filter((a) => pmgMyAch().includes(a.code)), on = pmgShowcase(pmgMe(), pmgMyAch()).map((a) => a.code);
+  return '<h4>Витрина на карточке</h4>' + (own.length ? '<p class="muted small">Выбери до трёх достижений, их увидят друзья.</p><div class="lk-show">' +
+    own.map((a) => '<button class="' + (on.includes(a.code) ? 'on' : '') + '" data-act="show-pick" data-v="' + a.code + '" aria-pressed="' + on.includes(a.code) + '" data-tip="' + pmgEsc(a.desc) + '">' + pmgArt('bd-' + a.code, 40) + '<span>' + pmgEsc(a.name) + '</span></button>').join('') + '</div>'
+    : '<p class="muted small">Здесь появятся достижения. Первое дают за первый вход в сезон.</p>');
 }
 
 function pmgProfPrivacy() {
@@ -121,12 +124,40 @@ function pmgPrivacyFix() {
 }
 
 async function pmgProfileAct(act, t) {
-  const v = t.dataset.v;
+  const v = t.dataset.v, kind = t.dataset.kind, paint = () => { pmgRender(true, true); return true; };
   switch (act) {
-    case 'prof-sec': pmg.profSec = v; pmg.confirm = null; pmgRender(true, true); return true;
-    case 'look-part': pmg.lookPart = v; pmgRender(true, true); return true;
-    case 'nick-open': pmg.nickEdit = true; pmgRender(true, true); setTimeout(() => { const x = pmgQ('[data-act="nick-edit"]'); if (x) { x.focus(); x.select(); } }, 30); return true;
-    case 'nick-cancel': pmg.nickEdit = false; pmgRender(true, true); return true;
+    case 'prof-sec': pmg.profSec = v; pmg.confirm = null; pmg.tryOn = null; return paint();
+    case 'look-part': pmg.lookPart = v; pmg.tryOn = null; pmg.confirm = null; return paint();
+    case 'nick-open': pmg.nickEdit = true; paint(); setTimeout(() => { const x = pmgQ('[data-act="nick-edit"]'); if (x) { x.focus(); x.select(); } }, 30); return true;
+    case 'nick-cancel': pmg.nickEdit = false; return paint();
+    case 'try-off': pmg.tryOn = null; pmg.confirm = null; return paint();
+    // Плитка: открытое надеваем сразу, закрытое примеряем
+    case 'look-pick': {
+      pmg.confirm = null;
+      if (kind === 'fx') pmgFxAt(t.querySelector('.lk-art'), v, 1.3);
+      if (pmgHow(kind, v).type === 'own') { await pmgEquip(kind, v); return true; }
+      pmg.tryOn = pmg.tryOn && pmg.tryOn.kind === kind && pmg.tryOn.id === v ? null : { kind, id: v };
+      return paint();
+    }
+    case 'buy': {
+      const how = pmgHow(kind, v), key = 'buy:' + kind + ':' + v;
+      if (how.type !== 'price' || how.price > pmgBagNow().crystals) return paint();
+      if (pmg.confirm !== key) { pmg.confirm = key; return paint(); }
+      pmg.confirm = null;
+      const bought = { ...(pmgProfile().bought || {}), [kind + ':' + v]: how.price };
+      pmg.profile = { ...pmgProfile(), bought };
+      pmgFxAt(t, null, 1.6);
+      await pmgEquip(kind, v);
+      pmgToast('Готово: ' + PMG_KINDS[kind].one.toLowerCase() + ' «' + pmgItemName(kind, v) + '»');
+      return true;
+    }
+    case 'show-pick': {
+      const on = pmgShowcase(pmgMe(), pmgMyAch()).map((a) => a.code);
+      const show = on.includes(v) ? on.filter((c) => c !== v) : on.concat(v).slice(-PMG_SHOW_MAX);
+      const eq = { ...pmgEquipped(), show };
+      const saved = pmgSetProfile({ equipped: eq }, { equipped: eq });
+      paint(); await saved; return true;
+    }
   }
   return false;
 }

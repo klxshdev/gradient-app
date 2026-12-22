@@ -32,7 +32,6 @@
   --menu-bg: #FFFFFF;
   --page-bg: #F2F2F7;
   --fx-1: transparent; --fx-2: transparent; --fx-spot: transparent; --glare: transparent;
-  --glyph: transparent;
   --lift-shadow: 0 2px 6px rgba(0, 0, 0, .05), 0 14px 34px rgba(0, 0, 0, .10);
   --spring: cubic-bezier(.34, 1.56, .64, 1);
   --radius: 18px;
@@ -771,10 +770,6 @@ p { margin: 0 0 8px; }
 /* ---------- Живые эффекты ---------- */
 .panel.page { position: relative; }
 .panel > :not(.bg-fx) { position: relative; z-index: 1; }
-.bg-fx { position: absolute; inset: 0; z-index: 0; overflow: hidden; pointer-events: none; border-radius: inherit; }
-.glyph { position: absolute; color: color-mix(in srgb, var(--accent) 22%, transparent); transform: rotate(var(--r)); }
-.glyph svg { display: block; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; }
-.glyph svg text { fill: currentColor; stroke: none; }
 
 /* Индикатор вкладки */
 .tabs { position: relative; }

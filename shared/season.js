@@ -1,14 +1,11 @@
 // Gradely Pass: сезоны, уровни, награды, достижения и задания. Только данные и чистые функции.
 
+// id и даты знает сервер — их не меняем. Название, рисунок и награды живут только здесь и в items.js.
 const PMG_SEASONS = [
-  { id: 's0-test', name: 'Тестовый', theme: 'sticker', starts: '2026-10-14', ends: '2026-11-03', scale: 1, test: true,
-    aura: 'Голограмма', album: 'Стикербомб' },
-  { id: 's1-cosmos', name: 'Стикербомб', theme: 'sticker', starts: '2026-11-05', ends: '2026-12-30', scale: 1,
-    aura: 'Голограмма', album: 'Стикербомб' },
-  { id: 's2-deep', name: 'Пиксель', theme: 'pixel', starts: '2027-01-11', ends: '2027-03-26', scale: 1.375,
-    aura: 'Пиксельный нимб', album: 'Пиксель' },
-  { id: 's3-neon', name: 'Хром', theme: 'chrome', starts: '2027-04-05', ends: '2027-05-26', scale: 0.94,
-    aura: 'Хромовая звезда', album: 'Хром' }
+  { id: 's0-test', name: 'Тестовый', theme: 'cosmos', starts: '2026-10-14', ends: '2026-11-03', scale: 1, test: true },
+  { id: 's1-cosmos', name: 'Космос', theme: 'cosmos', starts: '2026-11-05', ends: '2026-12-30', scale: 1 },
+  { id: 's2-deep', name: 'Глубина', theme: 'deep', starts: '2027-01-11', ends: '2027-03-26', scale: 1.375 },
+  { id: 's3-neon', name: 'Неон', theme: 'neon', starts: '2027-04-05', ends: '2027-05-26', scale: 0.94 }
 ];
 
 function pmgDateOf(iso) { const [y, m, d] = iso.split('-').map(Number); return new Date(y, m - 1, d); }
@@ -59,68 +56,6 @@ function pmgLevelInfo(xp, scale) {
 function pmgXpForLevel(level, scale) {
   let s = 0; for (let l = 1; l < level; l++) s += pmgLevelCost(l, scale); return s;
 }
-
-// ---------- Награды ----------
-// kind: frame | title | theme | bgpack | skin | reaction | freeze | aura | badge | avatar | anim | sticker
-const PMG_REWARDS = {
-  1: [{ kind: 'frame', id: 'novice', name: 'Рамка «Новичок»' }, { kind: 'avatar', id: 'planet-1', name: 'Первый аватар' }],
-  3: [{ kind: 'reaction', id: 'clap', name: 'Реакция «Хлопки»' }],
-  5: [{ kind: 'theme', id: 'mint', name: 'Тема «Мята»' }],
-  8: [{ kind: 'freeze', id: 'freeze', name: 'Заморозка' }],
-  10: [{ kind: 'frame', id: 'bronze', name: 'Рамка «Бронза»' }, { kind: 'title', id: 'in', name: 'Титул «В деле»' }, { kind: 'badge', id: 'b10', name: 'Бронзовый значок сезона' }],
-  12: [{ kind: 'bgpack', id: 'space', name: 'Пак фона «Стикеры»' }],
-  15: [{ kind: 'theme', id: 'sunset', name: 'Тема «Закат»' }, { kind: 'reaction', id: 'rocket', name: 'Реакция «Ракета»' }],
-  18: [{ kind: 'freeze', id: 'freeze', name: 'Заморозка' }],
-  20: [{ kind: 'frame', id: 'silver', name: 'Рамка «Серебро»' }, { kind: 'title', id: 'stubborn', name: 'Титул «Упорный»' }],
-  23: [{ kind: 'skin', id: 'notebook', name: 'Скин карточки «Тетрадь»' }],
-  25: [{ kind: 'frame', id: 'wave', name: 'Рамка «Волна»' }, { kind: 'theme', id: 'midnight', name: 'Тема «Полночь»' }, { kind: 'aura', id: 'glow', name: 'Аура «Свечение»' }, { kind: 'badge', id: 'b25', name: 'Серебряный значок сезона' }],
-  28: [{ kind: 'freeze', id: 'freeze', name: 'Заморозка' }],
-  30: [{ kind: 'frame', id: 'gold', name: 'Рамка «Золото»' }, { kind: 'title', id: 'unstoppable', name: 'Титул «Неудержимый»' }],
-  33: [{ kind: 'bgpack', id: 'chem', name: 'Пак фона «Химия»' }],
-  35: [{ kind: 'reaction', id: 'crown', name: 'Реакция «Корона»' }],
-  38: [{ kind: 'freeze', id: 'freeze', name: 'Заморозка' }],
-  40: [{ kind: 'frame', id: 'platinum', name: 'Рамка «Платина»' }, { kind: 'anim', id: 'starfall', name: 'Анимация «Звездопад»' }, { kind: 'aura', id: 'orbit', name: 'Аура «Орбита»' }, { kind: 'badge', id: 'b40', name: 'Золотой значок сезона' }],
-  43: [{ kind: 'skin', id: 'holo', name: 'Скин карточки «Голограмма»' }],
-  45: [{ kind: 'theme', id: 'aurora', name: 'Тема «Аврора»' }],
-  48: [{ kind: 'bgpack', id: 'formulas', name: 'Пак фона «Формулы»' }],
-  50: [{ kind: 'frame', id: 'gradient', name: 'Рамка «Gradely»' }, { kind: 'title', id: 'legend', name: 'Титул «Легенда сезона»' }, { kind: 'badge', id: 'b50', name: 'Градиентный значок сезона' }, { kind: 'aura', id: 'season', name: 'Сезонная аура' }]
-};
-
-// 29 наклеек альбома «Космос» — на всех уровнях без крупной награды.
-const PMG_STICKER_LEVELS = [];
-for (let l = 1; l <= 50; l++) if (!PMG_REWARDS[l]) PMG_STICKER_LEVELS.push(l);
-// Имена наклеек: 10 рисунков (как в gfx.js) × обычная / с блёстками / голо.
-const PMG_STICKER_BASE = ['Смайлик', 'Звёздочка', 'Бабочка', 'Раскладушка', 'Диск', 'Сердечко', 'Молния', 'Карандаш', 'Линейка', 'Пятёрка'];
-function pmgStickerNames(prefix) {
-  const out = [];
-  for (let i = 0; i < 29; i++) {
-    const b = PMG_STICKER_BASE[i % 10], t = Math.floor(i / 10);
-    out.push((prefix ? prefix + ' ' + b.toLowerCase() : b) + (t === 1 ? ' с блёстками' : t === 2 ? ' голо' : ''));
-  }
-  return out;
-}
-const PMG_STICKERS = { sticker: pmgStickerNames(''), pixel: pmgStickerNames('Пиксельный').map((x) => x.replace('Пиксельный звёздочка', 'Пиксельная звёздочка').replace('Пиксельный бабочка', 'Пиксельная бабочка').replace('Пиксельный раскладушка', 'Пиксельная раскладушка').replace('Пиксельный молния', 'Пиксельная молния').replace('Пиксельный линейка', 'Пиксельная линейка').replace('Пиксельный пятёрка', 'Пиксельная пятёрка')), chrome: pmgStickerNames('Хром:') };
-PMG_STICKERS.cosmos = PMG_STICKERS.sticker;
-
-function pmgRewardsAt(level, season) {
-  if (PMG_REWARDS[level]) {
-    return PMG_REWARDS[level].map((r) => r.kind === 'aura' && r.id === 'season' ? { ...r, name: 'Аура «' + season.aura + '»' } : r);
-  }
-  const i = PMG_STICKER_LEVELS.indexOf(level);
-  const names = PMG_STICKERS[season.theme] || PMG_STICKERS.sticker;
-  return [{ kind: 'sticker', id: 'st' + i, n: i, theme: season.theme, name: 'Наклейка «' + names[i] + '»' }];
-}
-
-// Что из наград уже открыто (по уровню текущего сезона и сохранённому навсегда).
-function pmgUnlocked(level) {
-  const out = { frame: ['none'], title: ['none'], theme: ['default'], bgpack: ['glyphs'], skin: ['default'], reaction: ['fire', 'power', 'wow'], aura: ['none'] };
-  for (let l = 1; l <= level; l++) (PMG_REWARDS[l] || []).forEach((r) => { if (out[r.kind] && !out[r.kind].includes(r.id)) out[r.kind].push(r.id); });
-  return out;
-}
-
-const PMG_FRAME_NAMES = { none: 'Без рамки', novice: 'Новичок', bronze: 'Бронза', silver: 'Серебро', wave: 'Волна', gold: 'Золото', platinum: 'Платина', gradient: 'Gradely' };
-const PMG_TITLE_NAMES = { none: 'Без титула', in: 'В деле', stubborn: 'Упорный', unstoppable: 'Неудержимый', legend: 'Легенда сезона' };
-const PMG_REACTIONS = { fire: 'Огонь', power: 'Сила', wow: 'Вау', clap: 'Хлопки', rocket: 'Ракета', crown: 'Корона' };
 
 // ---------- Достижения ----------
 const PMG_ACHIEVEMENTS = [
@@ -184,5 +119,5 @@ const PMG_QUEST_BY_ID = {};
 function pmgStreakMult(days) { return days >= 21 ? 1.4 : days >= 14 ? 1.3 : days >= 7 ? 1.2 : days >= 3 ? 1.1 : 1; }
 
 if (typeof module !== 'undefined') {
-  module.exports = { PMG_SEASONS, pmgSeasonAt, pmgLevelInfo, pmgLevelCost, pmgXpForLevel, pmgRewardsAt, pmgUnlocked, PMG_REWARDS, PMG_ACHIEVEMENTS, PMG_DAILY, PMG_WEEKLY, pmgStreakMult, pmgIso, pmgDateOf, PMG_STICKER_LEVELS };
+  module.exports = { PMG_SEASONS, pmgSeasonAt, pmgLevelInfo, pmgLevelCost, pmgXpForLevel, PMG_ACHIEVEMENTS, PMG_DAILY, PMG_WEEKLY, pmgStreakMult, pmgIso, pmgDateOf };
 }

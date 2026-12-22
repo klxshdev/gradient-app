@@ -114,56 +114,6 @@ function pmgIcon(name) {
 
 // ---------- Отрисовка ----------
 
-// Фон-награда из Pass: редкие контурные значки за карточками. Без надетого пака ничего не рисуем.
-const PMG_GLYPHS = {
-  book: '<path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v15H6.5A2.5 2.5 0 0 0 4 20.5zM4 20.5A2.5 2.5 0 0 0 6.5 23H20v-5"/>',
-  open: '<path d="M2 5h6a4 4 0 0 1 4 4v12a3 3 0 0 0-3-3H2zM22 5h-6a4 4 0 0 0-4 4v12a3 3 0 0 1 3-3h7z"/>',
-  pencil: '<path d="M16 3l5 5L8 21H3v-5zM13 6l5 5"/>',
-  ruler: '<path d="M3 17L17 3l4 4L7 21zM7 13l2 2M10 10l2 2M13 7l2 2"/>',
-  square: '<path d="M3 21V4l17 17zM7 17v-4l4 4z"/>',
-  atom: '<circle cx="12" cy="12" r="1.5"/><ellipse cx="12" cy="12" rx="10" ry="4"/><ellipse cx="12" cy="12" rx="10" ry="4" transform="rotate(60 12 12)"/><ellipse cx="12" cy="12" rx="10" ry="4" transform="rotate(120 12 12)"/>',
-  globe: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3.5 3 14.5 0 18M12 3c-3 3.5-3 14.5 0 18"/>',
-  cap: '<path d="M2 9l10-5 10 5-10 5zM6 11v5c3 2 9 2 12 0v-5M22 9v6"/>',
-  flask: '<path d="M9 3h6M10 3v6L4.5 19a2 2 0 0 0 1.8 3h11.4a2 2 0 0 0 1.8-3L14 9V3M7 15h10"/>',
-  pi: '<text x="12" y="17" text-anchor="middle" font-size="17" font-family="serif" stroke-width=".6">π</text>',
-  sigma: '<text x="12" y="17.5" text-anchor="middle" font-size="17" font-family="serif" stroke-width=".6">Σ</text>',
-  x2: '<text x="11" y="17" text-anchor="middle" font-size="14" font-style="italic" font-family="serif" stroke-width=".5">x²</text>',
-  five: '<text x="12" y="17.5" text-anchor="middle" font-size="16" font-weight="700" stroke-width=".4">5</text>',
-  sqrt: '<path d="M3 13h3l3 7 5-16h7"/>',
-  planet: '<circle cx="12" cy="12" r="6"/><ellipse cx="12" cy="12.5" rx="11" ry="3.2" transform="rotate(-18 12 12)"/>',
-  star: '<path d="M12 3l2.6 5.6 6 .7-4.5 4.1 1.2 6L12 16.4 6.7 19.4l1.2-6L3.4 9.3l6-.7z"/>',
-  rocket: '<path d="M12 2c3 2.5 4 6.5 3 11H9c-1-4.5 0-8.5 3-11zM9 13l-3 4 3-1M15 13l3 4-3-1M11 17l1 4 1-4"/><circle cx="12" cy="8" r="1.5"/>',
-  moon: '<path d="M19 15A8 8 0 0 1 9 5a8 8 0 1 0 10 10z"/>',
-  ufo: '<ellipse cx="12" cy="14" rx="10" ry="3.5"/><path d="M7 12.5a5 5 0 0 1 10 0M8 19l-1.5 2.5M16 19l1.5 2.5"/>',
-  hex: '<path d="M12 3l7.8 4.5v9L12 21l-7.8-4.5v-9z"/><circle cx="12" cy="12" r="3.5"/>',
-  drop: '<path d="M12 3c3 4.5 6 7.5 6 11a6 6 0 0 1-12 0c0-3.5 3-6.5 6-11z"/>',
-  tube: '<path d="M9 2h6M10 2v15a2 2 0 0 0 4 0V2M10 11h4"/>',
-  integral: '<text x="12" y="18" text-anchor="middle" font-size="19" font-family="serif" stroke-width=".6">∫</text>',
-  abc: '<text x="12" y="16" text-anchor="middle" font-size="9" font-style="italic" font-family="serif" stroke-width=".4">a²+b²</text>'
-};
-const PMG_BG_PACKS = {
-  space: { book: 'planet', pi: 'star', pencil: 'rocket', atom: 'planet', x2: 'star', ruler: 'moon', five: 'star', globe: 'ufo', square: 'rocket', sigma: 'moon', flask: 'star', cap: 'planet', open: 'ufo', sqrt: 'star' },
-  chem: { book: 'flask', pi: 'drop', pencil: 'tube', x2: 'hex', ruler: 'tube', five: 'drop', globe: 'atom', square: 'hex', sigma: 'drop', cap: 'flask', open: 'hex', sqrt: 'tube' },
-  formulas: { book: 'sigma', pencil: 'integral', atom: 'abc', ruler: 'sqrt', five: 'x2', globe: 'pi', square: 'integral', flask: 'abc', cap: 'sqrt', open: 'sigma' }
-};
-// [значок, x%, y%, размер, поворот]
-const PMG_GLYPH_LAYOUT = [
-  ['book', 6, 14, 30, -12], ['pi', 22, 6, 22, 8], ['pencil', 40, 18, 26, 20], ['atom', 63, 9, 30, 0],
-  ['x2', 84, 16, 22, -6], ['ruler', 93, 38, 30, 15], ['five', 74, 34, 20, 10], ['globe', 52, 42, 28, 0],
-  ['square', 12, 44, 28, -8], ['sigma', 30, 60, 22, -10], ['flask', 8, 76, 28, 6], ['cap', 46, 74, 32, -4],
-  ['open', 70, 64, 32, 6], ['sqrt', 90, 82, 24, -12], ['book', 60, 92, 24, 18], ['pencil', 24, 90, 22, -30],
-  ['pi', 96, 58, 18, 0], ['five', 36, 34, 16, -14]
-];
-function pmgBgfx() {
-  const pack = PMG_BG_PACKS[(pmg.profile && pmg.profile.equipped && pmg.profile.equipped.bgpack) || ''];
-  if (!pack) return '';
-  return '<div class="bg-fx" aria-hidden="true">' + PMG_GLYPH_LAYOUT.map(([g0, x, y, size, rot]) => {
-    const g = pack[g0] || g0;
-    return '<span class="glyph" style="left:' + x + '%;top:' + y + '%;--r:' + rot + 'deg">' +
-      '<svg viewBox="0 0 24 24" width="' + size + '" height="' + size + '">' + PMG_GLYPHS[g] + '</svg></span>';
-  }).join('') + '</div>';
-}
-
 // Рисует экран. На странице меняется только то, что изменилось (см. dom.js).
 // keepScroll — не прокручивать к началу; quiet — первый раз появиться без анимаций (фоновое обновление).
 function pmgRender(keepScroll, quiet) { pmgFrame(() => pmgDraw(keepScroll, quiet)); }
@@ -179,7 +129,7 @@ function pmgDraw(keepScroll, quiet) {
   const views = { overview: pmgOverview, pass: pmgPassView, friends: pmgFriendsView, profile: pmgProfileView, devices: pmgDevicesView, calendar: pmgCalendarView, homework: pmgHomeworkView, subjects: pmgSubjectsView, absences: pmgAbsencesView, finals: pmgFinalsView, settings: pmgSettingsView };
   const old = pmgQ('.sheet');
   const body = (views[pmg.tab] || pmgOverview)(period);
-  pmgPatch(panel, pmgBgfx() + pmgHeader(period) + pmgXpLine() + pmgUpdateBar() +
+  pmgPatch(panel, pmgHeader(period) + pmgXpLine() + pmgUpdateBar() +
     '<div class="layout">' + pmgTabsNav() + '<main class="sheet' + (quiet ? ' quiet' : '') + ' tab-' + pmg.tab + '" data-k="' + pmg.tab + '-' + (period ? period.id : '') + '" data-keep="class" tabindex="-1">' + body + '</main></div>' + pmgCropModal() +
     (typeof pmgOwnHwForm === 'function' ? pmgOwnHwForm() + pmgPhotoViewer() : ''));
   const sheet = pmgQ('.sheet');
@@ -1075,8 +1025,8 @@ function pmgBind() {
   if (document.fonts && document.fonts.ready) document.fonts.ready.then(place);
   r.addEventListener('change', async (e) => {
     const t = e.target, act = t.dataset.act;
-    if (await pmgPassChange(e)) return;
-    if (await pmgOwnHwChange(e)) return;
+    if (await pmgPassChange({ target: t })) return;
+    if (await pmgOwnHwChange({ target: t })) return;
     if (act === 'period') { pmg.periodId = +t.value; pmgRender(); }
     if (act === 'pick-sel') { pmg.subjectId = +t.value; pmgRender(true); }
     if (act === 'student') { pmg.settings.studentId = +t.value; await pmgSaveSettings(); pmg.data = null; pmgRender(); pmgRefresh(); }
@@ -1084,6 +1034,7 @@ function pmgBind() {
       if (t.checked) pmg.done[t.dataset.key] = Date.now(); else delete pmg.done[t.dataset.key];
       pmg.root.querySelectorAll('input[data-act="done"]').forEach((x) => { if (x.dataset.key === t.dataset.key) { x.checked = t.checked; const c = x.closest('.hwc, .hw'); if (c) c.classList.toggle('done', t.checked); } });
       pmg.skipRender = true;
+      if (t.checked) pmgHwCheer(t); // до перестановки карточек: частицы летят оттуда, куда нажали
       if (pmg.tab === 'homework') pmgHwAfterToggle(t.dataset.key, t.checked);
       await pmgStorageSet({ pmg_done: pmg.done });
     }
@@ -1204,8 +1155,8 @@ function pmgApplyTheme() {
   const t = pmg.settings.theme || 'auto';
   if (t === 'auto') delete el.dataset.theme; else el.dataset.theme = t;
   el.dataset.fx = pmg.settings.fx || 'lite';
-  const eq = (pmg.profile && pmg.profile.equipped) || {};
-  if (eq.theme && eq.theme !== 'default') el.dataset.accent = eq.theme; else delete el.dataset.accent;
+  const accent = pmgLook(pmg.profile).theme;
+  if (accent !== 'default') el.dataset.accent = accent; else delete el.dataset.accent;
 }
 
 async function pmgLoadState() {
@@ -1270,7 +1221,7 @@ async function pmgMountDrawer() {
   const sh = host.attachShadow({ mode: 'open' });
   pmg.root = sh;
   pmg.mode = 'drawer';
-  sh.innerHTML = '<link rel="stylesheet" href="' + chrome.runtime.getURL('ui.css') + '"><link rel="stylesheet" href="' + chrome.runtime.getURL('pass.css') + '">' +
+  sh.innerHTML = '<link rel="stylesheet" href="' + chrome.runtime.getURL('ui.css') + '"><link rel="stylesheet" href="' + chrome.runtime.getURL('pass.css') + '"><link rel="stylesheet" href="' + chrome.runtime.getURL('look.css') + '">' +
     '<button class="launcher" data-act="launch" aria-expanded="false" aria-controls="pmg-panel"><span class="launcher-mark" aria-hidden="true">' + PMG_LOGO + '</span><span class="launcher-text">Gradely</span><span class="launcher-avg"></span><span class="launcher-badge" hidden></span></button>' +
     '<aside class="panel drawer" id="pmg-panel" aria-label="Gradely" hidden></aside><div class="tip" role="tooltip" hidden></div>';
   pmgBind();

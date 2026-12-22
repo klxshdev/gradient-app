@@ -86,7 +86,7 @@ async function pmgGameRunOnce(opts) {
   const todayXp = g.events.filter((e) => e.day === todayIso).reduce((a, e) => a + e.xp, 0);
   const seasonMarks = ctx.marks.filter((m) => pmgIso(m.g) >= season.starts && pmgIso(m.g) <= season.ends);
   const view = {
-    at: Date.now(), season: { id: season.id, name: season.name, theme: season.theme, phase: season.phase, starts: season.starts, ends: season.ends, scale: season.scale, test: !!season.test, aura: season.aura, album: season.album, next: season.next || null },
+    at: Date.now(), season: { id: season.id, name: season.name, theme: season.theme, phase: season.phase, starts: season.starts, ends: season.ends, scale: season.scale, test: !!season.test, next: season.next || null },
     daysLeft: pmgSeasonDaysLeft(season, now), xp: g.totalXp, level: lv, weekXp, todayXp, byKind,
     streak: { days: g.streak.days, best: g.streak.best, mult: g.streak.mult, todayCounted: g.streak.todayCounted, freezes: g.streak.freezes, frozen: g.streak.frozen.slice(-5), restoreOffer: g.streak.restoreOffer, restLeft: g.streak.restLeft, week: g.streak.week },
     quests: { today: g.quests.today, week: g.quests.week, weekKey: g.quests.weekKey, rerolled: !!(quests[todayIso] && quests[todayIso].rerolled), schoolToday: g.schoolToday },
@@ -130,7 +130,19 @@ async function pmgGameRunOnce(opts) {
     }
   }
   await chrome.storage.local.set({ pmg_game: state });
+  await pmgSaveLevels([[season, lv], s.pmg_game && s.pmg_game.view ? [s.pmg_game.view.season, s.pmg_game.view.level] : null]);
   return state;
+}
+
+// Докуда дошёл в каждом сезоне: награды остаются навсегда, даже когда начнётся новый. Число только растёт.
+async function pmgSaveLevels(list) {
+  const pr = (await chrome.storage.local.get('pmg_profile')).pmg_profile || {}, lv = { ...(pr.lv || {}) };
+  let changed = false;
+  list.filter(Boolean).forEach(([s, l]) => {
+    const n = pmgLevelMark(l.level, l.stars);
+    if (s.phase !== 'soon' && n > (lv[s.id] || 0)) { lv[s.id] = n; changed = true; }
+  });
+  if (changed) await chrome.storage.local.set({ pmg_profile: { ...pr, lv } });
 }
 
 // Кто отправляет очки на сервер. Иначе телефон со старым снимком дневника откатывает огонёк и цифры,

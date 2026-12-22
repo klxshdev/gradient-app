@@ -484,12 +484,13 @@ function pmgWebBind() {
   root.addEventListener('input', pmgPassInput);
   root.addEventListener('change', async (e) => {
     const t = e.target;
-    if (await pmgOwnHwChange(e)) return;
-    if (await pmgPassChange(e)) return;
+    if (await pmgOwnHwChange({ target: t })) return;
+    if (await pmgPassChange({ target: t })) return;
     if (t.dataset.act === 'done') {
       if (t.checked) pmg.done[t.dataset.key] = Date.now(); else delete pmg.done[t.dataset.key];
       const card = t.closest('.w-hw'); if (card) card.classList.toggle('done', t.checked);
       if (t.checked && navigator.vibrate) navigator.vibrate(12);
+      if (t.checked) pmgHwCheer(t);
       await pmgStorageSet({ pmg_done: pmg.done });
       setTimeout(() => pmgWebRender(true), 450);
     }
@@ -594,11 +595,11 @@ function pmgWebFriends() {
   out += '<div class="f-grp"><b>' + pmgEsc(g.name) + '</b><span class="muted small">' + g.members + ' ' + pmgPlural(g.members, ['участник', 'участника', 'участников']) + '</span>' +
     (g.code ? '<button class="f-code" data-act="f-copy" data-v="' + g.code + '">' + g.code + '</button>' : '') + '</div>';
   const mode = web.fMode && web.fMode !== 'steps' ? web.fMode : 'xp';
-  const players = ((web.board && web.board.players) || []).map((p) => p.me && pmg.profile && pmg.profile.equipped ? { ...p, equipped: { ...(p.equipped || {}), ...pmg.profile.equipped } } : p);
+  const players = pmgPlayersOf({ board: web.board });
   const anyAvg = players.some((p) => p.avg != null);
   out += pmgSeg('f-mode', mode, [['xp', 'XP'], ['study', 'Учёба']].concat(anyAvg ? [['avg', 'Средний']] : []), { cls: 'f-modes' });
   out += pmgBoardList(players, mode);
-  if (pmg.profile && pmg.profile.created) out += '<button class="card w-prof-link" data-act="w-tab" data-v="profile"><b>Твоя фигурка, фото и награды</b><span class="muted small">во вкладке «Профиль» →</span></button>';
+  if (pmg.profile && pmg.profile.created) out += '<button class="card w-prof-link" data-act="w-tab" data-v="profile"><b>Твоя карточка</b><span class="muted small">во вкладке «Профиль»</span></button>';
   return out;
 }
 
@@ -632,7 +633,7 @@ function pmgBoardList(players, mode) {
   };
   const why = mode === 'study' ? 'нет данных за неделю' : 'скрыто';
   let h = '';
-  // Лесенка: фигурки друзей с фото вместо головы, лидер на самой высокой ступеньке
+  // Пьедестал: трое лучших, лидер на самой высокой ступеньке
   if (ranked.length) {
     const srows = ranked.map((r) => ({ p: r.p, v: r.v, label: fmt(r) })).concat(rest.map((r) => ({ p: r.p, v: 0, label: why, sleep: true })));
     const animate = web.stairsSeen !== web.gid + mode;
@@ -641,21 +642,22 @@ function pmgBoardList(players, mode) {
     const sel = web.fSel && players.find((p) => p.id === web.fSel);
     if (sel) {
       const r = rows.find((x) => x.p === sel), place = placeOf(r);
-      h += '<section class="card f-pcard"><span class="pc-fig">' + pmgFigure(sel, 92, { lead: place === 1 }) + '</span><div class="f-pc-main"><b>' + pmgEsc(sel.nick) + (sel.me ? ' <small>ты</small>' : '') + '</b>' +
-        '<small class="muted">' + (place ? place + '-е место · ' + fmt(r) : 'нет данных') + '</small><small class="muted">уровень ' + sel.level + (sel.streak ? ' · огонёк ' + sel.streak : '') + '</small>' +
-        (place ? '<small class="muted">' + sub(r) + '</small>' : '') + '</div>' +
-        '<button class="icon-btn" data-act="f-pl" data-v="" aria-label="Закрыть">' + pmgIcon('close') + '</button></section>';
+      h += '<div class="player-card" data-k="pl-' + pmgEsc(sel.id) + '">' + pmgIdCard(sel, {
+        have: sel.me ? pmgMyAch() : sel.achievements || [], lead: place === 1, close: 'f-pl',
+        stats: [[sel.level + (sel.stars ? ' ★' + sel.stars : ''), 'уровень'], [place ? fmt(r) : '—', place ? place + '-е место' : 'нет данных'], [sel.streak || 0, 'огонёк', pmgFlameSvg(sel.streak, 18, { p: sel })]],
+        foot: place ? '<small class="muted">' + sub(r) + '</small>' : ''
+      }) + '</div>';
     }
   }
-  // Строки нажимаются так же, как фигурки на лесенке
+  // Строки нажимаются так же, как аватары на пьедестале
   h += '<section class="f-list">' + ranked.map((r, i) => {
     const p = r.p;
     return '<button class="f-row' + (p.me ? ' me' : '') + (web.fSel === p.id ? ' on' : '') + '" data-act="f-pl" data-v="' + pmgEsc(p.id) + '" style="--i:' + i + '"><span class="f-rank">' + rk[i] + '</span>' + pmgAvatar(p, 40) +
-      '<span class="f-main"><b>' + pmgEsc(p.nick) + (p.me ? ' <small>ты</small>' : '') + '</b><small class="muted">' + sub(r) + '</small></span>' +
+      '<span class="f-main"><b>' + pmgNick(p) + (p.me ? ' <small>ты</small>' : '') + '</b><small class="muted">' + sub(r) + '</small></span>' +
       '<span class="f-val">' + fmt(r) + '</span></button>';
   }).join('') + '</section>';
   if (rest.length) {
-    h += '<section class="f-rest">' + rest.map((r) => '<div class="f-row muted-row">' + pmgAvatar(r.p, 32) + '<div class="f-main"><b>' + pmgEsc(r.p.nick) + (r.p.me ? ' <small>ты</small>' : '') + '</b><small class="muted">' + why + '</small></div></div>').join('') + '</section>';
+    h += '<section class="f-rest">' + rest.map((r) => '<div class="f-row muted-row">' + pmgAvatar(r.p, 32) + '<div class="f-main"><b>' + pmgNick(r.p) + (r.p.me ? ' <small>ты</small>' : '') + '</b><small class="muted">' + why + '</small></div></div>').join('') + '</section>';
   }
   if (mode === 'study') h += '<p class="muted small">Учёба недели: 60% — домашка, отмеченная вовремя, 40% — дни без пропусков.</p>';
   return h;
