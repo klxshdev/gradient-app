@@ -208,7 +208,7 @@ body.pmg-page.web-body::before {
 
 /* Pass на телефоне: тот же экран, что в расширении, без внутренней прокрутки листа */
 .w-pass.sheet { overflow: visible; padding: 4px 0 8px; margin: 0 -16px; padding-left: 16px; padding-right: 16px; container: sheet / inline-size; outline: none; }
-.panel.web > .hw-fin, .panel.web > .gains-card, .panel.web > .lvl-up, .panel.web > .streak-scene, .panel.web > .crop-modal { position: fixed; z-index: 60; }
+.panel.web > .buy-win, .panel.web > .hw-fin, .panel.web > .gains-card, .panel.web > .lvl-up, .panel.web > .streak-scene, .panel.web > .crop-modal { position: fixed; z-index: 60; }
 .w-head .icon-btn.on { color: var(--accent); }
 
 /* Пьедестал друзей */

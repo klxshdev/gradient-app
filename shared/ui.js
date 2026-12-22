@@ -10,7 +10,7 @@ const PMG_MONTHS = ['января', 'февраля', 'марта', 'апрел�
 const PMG_DEFAULT_SETTINGS = { threshold: 0.55, studentId: null, hwMode: 'assigned', notify: true, keepAlive: true, autoTab: true, theme: 'auto', fx: 'lite', v: 2 };
 const PMG_LOGO = '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="11.3" cy="10.3" r="4.1"/><path d="M15.4 6.4v9.2c0 3.6-2.4 5-4.6 5-1.6 0-2.8-.6-3.5-1.7"/></g></svg>';
 // Основные вкладки всегда на виду, редкие — под кнопкой «Ещё».
-const PMG_TABS = [['overview', 'Сводка'], ['homework', 'Домашка'], ['subjects', 'Предметы'], ['calendar', 'Календарь'], ['pass', 'Pass'], ['friends', 'Друзья'], ['profile', 'Профиль']];
+const PMG_TABS = [['overview', 'Сводка'], ['homework', 'Домашка'], ['subjects', 'Предметы'], ['calendar', 'Календарь'], ['pass', 'Pass'], ['shop', 'Магазин'], ['friends', 'Друзья'], ['profile', 'Профиль']];
 const PMG_TABS_MORE = [['absences', 'Пропуски'], ['finals', 'Итоги'], ['devices', 'Устройства'], ['settings', 'Настройки']];
 const PMG_TABS_ALL = PMG_TABS.concat(PMG_TABS_MORE);
 
@@ -126,7 +126,7 @@ function pmgDraw(keepScroll, quiet) {
     return;
   }
   const period = pmgCurrentPeriod();
-  const views = { overview: pmgOverview, pass: pmgPassView, friends: pmgFriendsView, profile: pmgProfileView, devices: pmgDevicesView, calendar: pmgCalendarView, homework: pmgHomeworkView, subjects: pmgSubjectsView, absences: pmgAbsencesView, finals: pmgFinalsView, settings: pmgSettingsView };
+  const views = { overview: pmgOverview, pass: pmgPassView, shop: pmgShopView, friends: pmgFriendsView, profile: pmgProfileView, devices: pmgDevicesView, calendar: pmgCalendarView, homework: pmgHomeworkView, subjects: pmgSubjectsView, absences: pmgAbsencesView, finals: pmgFinalsView, settings: pmgSettingsView };
   const old = pmgQ('.sheet');
   const body = (views[pmg.tab] || pmgOverview)(period);
   pmgPatch(panel, pmgHeader(period) + pmgXpLine() + pmgUpdateBar() +
@@ -1011,6 +1011,7 @@ function pmgBind() {
     if (await pmgOwnHwAct(act, t)) return;
     if (await pmgDevicesAct(act, t)) return;
     if (await pmgProfileAct(act, t)) return;
+    if (await pmgShopAct(act, t)) return;
     if (await pmgBridgeAct(act, t)) return;
     await pmgPassAct(act, t);
   });
@@ -1079,14 +1080,14 @@ function pmgBind() {
       pmg.done = c.pmg_done.newValue || {};
       if (pmg.skipRender) pmg.skipRender = false; else changed = true;
     }
-    if (c.pmg_profile) { pmg.profile = c.pmg_profile.newValue || {}; if (pmg.tab === 'pass' || pmg.tab === 'friends' || pmg.tab === 'profile') changed = true; pmgApplyTheme(); }
+    if (c.pmg_profile) { const was = pmg.profile; pmg.profile = c.pmg_profile.newValue || {}; pmgCrystalNews(was, pmg.profile); if (pmg.tab === 'pass' || pmg.tab === 'shop' || pmg.tab === 'friends' || pmg.tab === 'profile') changed = true; pmgApplyTheme(); }
     if (c.pmg_groups) { pmg.groups = c.pmg_groups.newValue || []; if (pmg.tab === 'friends' || pmg.tab === 'pass') changed = true; }
     if (c.pmg_boards) { pmg.boards = c.pmg_boards.newValue || {}; if (pmg.tab === 'pass') changed = true; }
     if (c.pmg_game) {
       const old = pmg.game; pmg.game = c.pmg_game.newValue || null;
       const vOld = old && old.view, vNew = pmg.game && pmg.game.view;
       const visual = !vOld || !vNew || vOld.xp !== vNew.xp || vOld.level.level !== vNew.level.level || JSON.stringify(vOld.quests) !== JSON.stringify(vNew.quests) || vOld.streak.days !== vNew.streak.days || JSON.stringify(old.achAll) !== JSON.stringify(pmg.game.achAll);
-      if (visual && (pmg.tab === 'pass' || pmg.tab === 'friends' || pmg.tab === 'profile')) changed = true;
+      if (visual && (pmg.tab === 'pass' || pmg.tab === 'shop' || pmg.tab === 'friends' || pmg.tab === 'profile')) changed = true;
       else if (visual) { pmgXpLineUpdate(); pmgPlayGains(); }
     }
     if (changed) pmgRenderSoon();
@@ -1196,11 +1197,13 @@ const pmgIsFindKey = (e) => (e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey
 function pmgBack() {
   if (pmgQ('.find:not(.out)')) pmgFindClose();
   else if (pmgQ('.news:not(.out)')) pmgNewsClose();
+  else if (pmgQ('.buy-win:not(.out)')) pmgBuyClose();
   else if (pmgQ('.streak-scene')) pmgStreakClose();
   else if (pmgQ('.lvl-up')) pmgLevelClose();
   else if (pmgQ('.gains-card')) pmgGainsClose();
   else if (pmgQ('.report-modal')) pmgCloseReport();
   else if (pmg.crop || pmg.phView || pmg.ownForm || pmg.moreOpen) { if (pmg.crop) pmg.crop = null; else if (pmg.phView) pmg.phView = null; else if (pmg.ownForm) pmg.ownForm = null; else pmg.moreOpen = false; pmgRender(true, true); }
+  else if (pmg.shopPick && pmgQ('.mirror.open')) { pmg.shopPick = null; pmgRender(true, true); }
   else return false;
   return true;
 }
@@ -1221,7 +1224,7 @@ async function pmgMountDrawer() {
   const sh = host.attachShadow({ mode: 'open' });
   pmg.root = sh;
   pmg.mode = 'drawer';
-  sh.innerHTML = '<link rel="stylesheet" href="' + chrome.runtime.getURL('ui.css') + '"><link rel="stylesheet" href="' + chrome.runtime.getURL('pass.css') + '"><link rel="stylesheet" href="' + chrome.runtime.getURL('look.css') + '">' +
+  sh.innerHTML = '<link rel="stylesheet" href="' + chrome.runtime.getURL('ui.css') + '"><link rel="stylesheet" href="' + chrome.runtime.getURL('pass.css') + '"><link rel="stylesheet" href="' + chrome.runtime.getURL('look.css') + '"><link rel="stylesheet" href="' + chrome.runtime.getURL('shop.css') + '">' +
     '<button class="launcher" data-act="launch" aria-expanded="false" aria-controls="pmg-panel"><span class="launcher-mark" aria-hidden="true">' + PMG_LOGO + '</span><span class="launcher-text">Gradely</span><span class="launcher-avg"></span><span class="launcher-badge" hidden></span></button>' +
     '<aside class="panel drawer" id="pmg-panel" aria-label="Gradely" hidden></aside><div class="tip" role="tooltip" hidden></div>';
   pmgBind();

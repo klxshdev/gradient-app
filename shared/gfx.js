@@ -32,8 +32,8 @@ function pmgAvatarSvg(id, size, bg) {
 function pmgFrameArt(id) {
   const it = pmgItem('frame', id);
   if (!it) return '';
-  const a = '<img class="fr-a" src="' + pmgArtUrl('fr-' + id + '-a') + '" alt="" draggable="false">', b = '<img class="fr-b" src="' + pmgArtUrl('fr-' + id + '-b') + '" alt="" draggable="false">';
-  return '<span class="fr fm-' + it.m + '" aria-hidden="true">' + (it.u ? b + a : a + b) + '</span>';
+  const a = '<img class="fr-a" src="' + pmgArtUrl('fr-' + id + '-a') + '" alt="" draggable="false">', b = it.m ? '<img class="fr-b" src="' + pmgArtUrl('fr-' + id + '-b') + '" alt="" draggable="false">' : ''; // дешёвые рамки — в один слой и стоят
+  return '<span class="fr' + (it.m ? ' fm-' + it.m : '') + '" aria-hidden="true">' + (it.u ? b + a : a + b) + '</span>';
 }
 
 // Аватар игрока: фото или зверёк, фон и рамка. o.look — примерка, o.live — рамка движется.
@@ -51,6 +51,12 @@ function pmgNick(p, o) {
   return '<span class="nk' + (L.nick !== 'none' ? ' nk-' + L.nick : '') + (o.live ? ' live' : '') + '">' + pmgEsc(p.nick) + '</span>' + (L.badge !== 'none' && o.badge !== false ? pmgArt('bd-' + L.badge, o.b || 16, 'nk-b') : '');
 }
 
+// Титул. Дорогие написаны тем же переливом, что и ники.
+function pmgTitle(id, live) {
+  const it = pmgItem('title', id);
+  return it && it.s ? '<span class="nk nk-' + it.s + (live ? ' live' : '') + '">' + pmgEsc(it.n) + '</span>' : pmgEsc(pmgItemName('title', id));
+}
+
 // ---------- Огонёк ----------
 // Серый — только когда серии нет. skin — вид огонька игрока, live — пламя колышется.
 function pmgFlameSvg(days, size, o) {
@@ -63,7 +69,7 @@ function pmgFlameSvg(days, size, o) {
 }
 
 // ---------- Награды и предметы ----------
-const PMG_RARITY = { 1: 'Обычная', 2: 'Редкая', 3: 'Эпическая', 4: 'Легендарная' };
+const PMG_RARITY = { 1: 'Обычная', 2: 'Редкая', 3: 'Эпическая', 4: 'Легендарная', 5: 'Мифическая' };
 
 // Картинка предмета для плитки, дорожки и окна нового уровня. me — чей аватар и ник показать.
 function pmgItemArt(kind, id, size, me) {
@@ -72,7 +78,7 @@ function pmgItemArt(kind, id, size, me) {
   if (kind === 'nick') return '<span class="ia-nick" style="--s:' + s + 'px">' + pmgNick({ nick: Array.from(p.nick || 'Ник').slice(0, 8).join('') }, { look: { nick: id, badge: 'none' } }) + '</span>';
   if (kind === 'cover') return '<span class="ia-cover" style="--s:' + s + 'px">' + (id === 'none' ? '' : pmgArt('cv-' + id)) + '</span>';
   if (kind === 'badge') return id === 'none' ? '<span class="ia-none" style="--s:' + s + 'px"></span>' : pmgArt('bd-' + id, s);
-  if (kind === 'title') return '<span class="ia-title">' + pmgEsc(pmgItemName('title', id)) + '</span>';
+  if (kind === 'title') return '<span class="ia-title">' + pmgTitle(id) + '</span>';
   if (kind === 'avbg') return pmgAvatarSvg(p.avatar, Math.round(s * .9), id);
   if (kind === 'fx') return pmgArt('fx-' + id, s);
   if (kind === 'flame') return pmgArt('fl-' + id, s, 'flame');
@@ -110,9 +116,9 @@ function pmgIdCard(p, o) {
   o = o || {};
   const L = o.look || pmgLook(p), live = !o.still, cv = L.cover !== 'none', show = pmgShowcase(p, o.have);
   return '<section class="idc' + (cv ? ' has-cv' : '') + (o.cls ? ' ' + o.cls : '') + '"><div class="idc-in">' +
-    (cv ? '<img class="idc-cv" data-k="cv-' + L.cover + '" src="' + pmgArtUrl('cv-' + L.cover) + '" alt="" draggable="false">' : '') + '<div class="idc-av" data-k="av-' + L.frame + '">' + pmgAvatar(p, o.size || 92, { look: L, live }) + (o.lead ? '<span class="idc-crown">' + pmgE3d('crown', 34) + '</span>' : '') + '</div>' +
+    (cv ? '<img class="idc-cv" data-k="cv-' + L.cover + '" src="' + pmgArtUrl('cv-' + L.cover) + '" alt="" draggable="false">' + (live && pmgItem('cover', L.cover).m ? '<img class="idc-cv cv-b cm-' + pmgItem('cover', L.cover).m + '" data-k="cb-' + L.cover + '" src="' + pmgArtUrl('cv-' + L.cover + '-b') + '" alt="" draggable="false">' : '') : '') + '<div class="idc-av" data-k="av-' + L.frame + '">' + pmgAvatar(p, o.size || 92, { look: L, live }) + (o.lead ? '<span class="idc-crown">' + pmgE3d('crown', 34) + '</span>' : '') + '</div>' +
     '<div class="idc-main">' + (o.nick || '<div class="idc-nick">' + pmgNick(p, { look: L, live, b: 24 }) + '</div>') +
-    (L.title !== 'none' ? '<div class="idc-title r' + pmgItem('title', L.title).r + '">' + pmgEsc(pmgItemName('title', L.title)) + '</div>' : '') +
+    (L.title !== 'none' ? '<div class="idc-title r' + pmgItem('title', L.title).r + '">' + pmgTitle(L.title, live) + '</div>' : '') +
     (o.stats && o.stats.length ? '<dl class="idc-stats">' + o.stats.map(([n, l, ic]) => '<div><dt>' + l + '</dt><dd>' + (ic || '') + n + '</dd></div>').join('') + '</dl>' : '') + '</div>' +
     (show.length ? '<ul class="idc-show">' + show.map((a) => '<li data-tip="' + pmgEsc(a.name + ': ' + a.desc) + '">' + pmgArt('bd-' + a.code, 44) + '</li>').join('') + '</ul>' : '') + '</div>' +
     (o.foot ? '<div class="idc-foot">' + o.foot + '</div>' : '') +

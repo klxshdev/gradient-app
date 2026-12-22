@@ -209,6 +209,7 @@ function pmgGame(input) {
   // Не засчитан: первый такой день в неделе прощается сам («передышка»), дальше спасает заморозка, потом огонёк гаснет.
   // Выходные, каникулы и дни болезни огонёк не трогают. Сегодняшний день не гасит огонёк, пока не закончился.
   let streak = 0, best = 0, used = 0, everBroken = false, restoreUsed = !!(input.restoreUsed), lost = null;
+  const streakAt = {}; // когда огонёк впервые дошёл до 7, 14, 21 и 30 дней
   const multBy = {}, streakBy = {}, frozen = [], countedBy = {}, restWeeks = new Set(), rested = [];
   const hwDoneOn = {};
   ctx.hw.forEach((h) => { if (h.doneAt) { const k = pmgIso(pmgSod(h.doneAt)); hwDoneOn[k] = (hwDoneOn[k] || 0) + 1; } });
@@ -236,6 +237,7 @@ function pmgGame(input) {
       streak = 0;
     }
     best = Math.max(best, streak);
+    if (PMG_EARN.streak[streak] && !streakAt[streak]) streakAt[streak] = iso;
     multBy[iso] = pmgStreakMult(streak); streakBy[iso] = streak;
   });
   // Полоска недели для анимации огонька: пн…вс текущей недели
@@ -427,6 +429,23 @@ function pmgGame(input) {
   if (over && best > 0 && !everBroken) ach.add('season_fire');
   if (over && seasonMarks.length >= 15 && seasonMarks.every((m) => m.value >= 4)) ach.add('no3');
 
+  // --- Кристаллы: ключ → [сколько, день]. Ключ не меняется, поэтому одна награда не придёт дважды ---
+  const earn = {}, dueBy = {};
+  if (!season.test) {
+    Object.entries(questsByDay).forEach(([iso, list]) => { if (list.length > 2 && list.every((q) => q.done)) earn['d:' + iso] = [PMG_EARN.day, iso]; });
+    Object.entries(weekStates).forEach(([monIso, list]) => list.forEach((q) => { if (q.done) { const sun = pmgPlusDays(pmgDateOf(monIso), 6); earn['w:' + monIso + ':' + q.id] = [pmgWeekPay(q.id), pmgIso(sun < endDay ? sun : endDay)]; } }));
+    Object.entries(streakAt).forEach(([k, iso]) => { earn['s:' + season.id + ':' + k] = [PMG_EARN.streak[k], iso]; });
+  }
+  // Вся домашка на день сделана до 9 утра этого дня
+  ctx.hw.forEach((h) => { if (h.due && h.due > S && h.due <= pmgPlusDays(endDay, 14)) (dueBy[pmgIso(h.due)] = dueBy[pmgIso(h.due)] || []).push(h); });
+  const inTime = (h) => h.doneAt && h.doneAt < dayStart(h.due) + 9 * 3600e3;
+  if (!season.test) Object.entries(dueBy).forEach(([iso, list]) => {
+    if (!list.every(inTime)) return;
+    const at = pmgSod(Math.max(...list.map((h) => h.doneAt)));
+    if (inSeason(at) && at <= today) earn['h:' + iso] = [PMG_EARN.hw, pmgIso(at)];
+  });
+  const nextDay = ctx.nextSchool(today), nextHw = nextDay ? dueBy[pmgIso(nextDay)] || [] : [];
+
   // --- Публичные цифры (видны друзьям только по галочке) ---
   const termMarks = ctx.curTerm ? ctx.marks.filter((m) => ctx.inP(m.d, ctx.curTerm)) : [];
   const forecast = { 5: 0, 4: 0, 3: 0, 2: 0 };
@@ -451,6 +470,7 @@ function pmgGame(input) {
     streak: { days: streak, best, mult: pmgStreakMult(streak), todayCounted, freezes: Math.max(0, Math.min(2, earnedFreezes - used)), frozen, everBroken, restoreOffer, restoreUsed, byDay: streakBy, rested, restLeft: !restWeeks.has(pmgIso(pmgMonday(today))), week: weekStrip },
     quests: { today: todayQuests, week: weekStates[curMon] || null, weekKey: curMon, byDay: questsByDay },
     achievements: [...ach],
+    earn, nextHw: nextHw.length ? { day: pmgIso(nextDay), done: nextHw.filter(inTime).length, total: nextHw.length } : null,
     publicStats,
     schoolToday: ctx.isSchool(today) && inSeason(today),
     weak: ctx.weak

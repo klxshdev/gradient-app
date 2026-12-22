@@ -77,6 +77,9 @@ const PMG_ACHIEVEMENTS = [
   { code: 'legend', name: 'Легенда', desc: '50-й уровень сезона', rarity: 'epic', icon: 'crown' }
 ];
 const PMG_ACH_XP = { common: 50, rare: 150, epic: 300 };
+// За что дают кристаллы, кроме уровней Pass. Каждая награда — один раз, поэтому накрутить их нельзя:
+// за учебный день не больше 15, за неделю не больше 60 сверху.
+const PMG_EARN = { day: 10, hw: 5, week: { easy: 10, mid: 20, hard: 30 }, streak: { 7: 20, 14: 40, 21: 60, 30: 100 }, ach: { common: 20, rare: 60, epic: 120 } };
 
 // ---------- Задания ----------
 const PMG_DAILY = {
@@ -113,11 +116,12 @@ const PMG_WEEKLY = {
     { id: 'w_test45', text: 'Напиши проверочную на 4 или 5', xp: 350, goal: 1 }
   ]
 };
+const pmgWeekPay = (id) => PMG_EARN.week[Object.keys(PMG_WEEKLY).find((g) => PMG_WEEKLY[g].some((q) => q.id === id))] || 0;
 const PMG_QUEST_BY_ID = {};
 [PMG_DAILY, PMG_WEEKLY].forEach((g) => Object.values(g).forEach((list) => list.forEach((q) => { PMG_QUEST_BY_ID[q.id] = q; })));
 
 function pmgStreakMult(days) { return days >= 21 ? 1.4 : days >= 14 ? 1.3 : days >= 7 ? 1.2 : days >= 3 ? 1.1 : 1; }
 
 if (typeof module !== 'undefined') {
-  module.exports = { PMG_SEASONS, pmgSeasonAt, pmgLevelInfo, pmgLevelCost, pmgXpForLevel, PMG_ACHIEVEMENTS, PMG_DAILY, PMG_WEEKLY, pmgStreakMult, pmgIso, pmgDateOf };
+  module.exports = { PMG_EARN, pmgWeekPay, PMG_SEASONS, pmgSeasonAt, pmgLevelInfo, pmgLevelCost, pmgXpForLevel, PMG_ACHIEVEMENTS, PMG_DAILY, PMG_WEEKLY, pmgStreakMult, pmgIso, pmgDateOf };
 }

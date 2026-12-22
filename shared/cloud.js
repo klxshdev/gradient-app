@@ -28,14 +28,6 @@ function pmgCloudProfile(p) {
   const { photoLocal, ...rest } = p;
   return rest;
 }
-// Профиль побеждает последний изменённый, но уровни сезонов и покупки складываются с обоих устройств.
-function pmgJoinProfile(theirs, mine) {
-  const out = { ...(theirs || {}) }, a = mine || {};
-  if (out.lv || a.lv) { out.lv = { ...(out.lv || {}) }; Object.entries(a.lv || {}).forEach(([k, n]) => { out.lv[k] = Math.max(out.lv[k] || 0, n); }); }
-  if (out.bought || a.bought) out.bought = { ...(a.bought || {}), ...(out.bought || {}) };
-  return out;
-}
-
 async function pmgCloudEnabled() {
   if (typeof PMG_WEB !== 'undefined' && PMG_WEB) return true;
   const s = await chrome.storage.local.get('pmg_settings');

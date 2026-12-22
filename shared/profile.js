@@ -22,7 +22,7 @@ function pmgProfileView() {
   pmgPrivacyFix();
   const sec = PMG_PROF_SECTIONS.some(([k]) => k === pmg.profSec) ? pmg.profSec : 'look';
   let h = '<div class="prof">' + pmgProfCard() + '<div class="prof-bar">' + pmgSeg('prof-sec', sec, PMG_PROF_SECTIONS, { tag: 'nav', cls: 'prof-nav', aria: 'Разделы профиля' });
-  if (sec === 'look') h += '<span class="cry still" data-tip="Кристаллы дают за уровни Pass">' + pmgArt('crystal', 18) + '<b data-count-int="' + pmgBagNow().crystals + '">' + pmgFmtXp(pmgBagNow().crystals) + '</b></span>';
+  if (sec === 'look') h += '<span class="prof-shop">' + pmgCrystalChip() + '<button class="btn small" data-act="tab" data-tab="shop">В магазин</button></span>';
   h += '</div>';
   if (sec === 'look') h += pmgProfLook();
   if (sec === 'privacy') h += pmgProfPrivacy();
@@ -52,7 +52,7 @@ function pmgTryBar(T) {
   else if (how.type === 'later') text = how.season ? 'Появится в сезоне «' + how.season.name + '» с ' + pmgShortIso(how.season.starts) + ', на ' + how.level + '-м уровне.' : 'Этот предмет был наградой прошлого сезона.';
   else if (how.type === 'price') {
     const need = how.price - bag.crystals;
-    if (need > 0) text = 'Стоит ' + pmgFmtXp(how.price) + '. Не хватает ' + pmgFmtXp(need) + ' ' + pmgPlural(need, ['кристалла', 'кристаллов', 'кристаллов']) + ', их дают за уровни Pass.';
+    if (need > 0) text = 'Стоит ' + pmgFmtXp(how.price) + '. Не хватает ' + pmgFmtXp(need) + ' ' + pmgPlural(need, ['кристалла', 'кристаллов', 'кристаллов']) + '.';
     else btn = '<button class="btn small primary" data-act="buy" data-kind="' + T.kind + '" data-v="' + T.id + '">' + (pmg.confirm === key ? 'Точно? Нажми ещё раз' : 'Купить за ' + how.price + ' ' + pmgArt('crystal', 16)) + '</button>';
   }
   return '<div class="try"><span><b>Примерка: ' + pmgEsc(PMG_KINDS[T.kind].one.toLowerCase() + ' «' + pmgItemName(T.kind, T.id) + '»') + '</b>' + (text ? '<small>' + pmgEsc(text) + '</small>' : '') + '</span>' + btn + '<button class="btn small" data-act="try-off">Снять</button></div>';
@@ -141,14 +141,9 @@ async function pmgProfileAct(act, t) {
     }
     case 'buy': {
       const how = pmgHow(kind, v), key = 'buy:' + kind + ':' + v;
-      if (how.type !== 'price' || how.price > pmgBagNow().crystals) return paint();
+      if (how.type !== 'price') return paint();
       if (pmg.confirm !== key) { pmg.confirm = key; return paint(); }
-      pmg.confirm = null;
-      const bought = { ...(pmgProfile().bought || {}), [kind + ':' + v]: how.price };
-      pmg.profile = { ...pmgProfile(), bought };
-      pmgFxAt(t, null, 1.6);
-      await pmgEquip(kind, v);
-      pmgToast('Готово: ' + PMG_KINDS[kind].one.toLowerCase() + ' «' + pmgItemName(kind, v) + '»');
+      await pmgBuyItems([{ kind, id: v, pay: how.price }], t);
       return true;
     }
     case 'show-pick': {

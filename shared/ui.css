@@ -1056,7 +1056,7 @@ body.pmg-page { background: var(--page-bg); }
 .page .more-menu button.on { color: var(--accent); }
 /* Панель на дневнике — вкладки как переключатель iOS: белая плашка на сером */
 .drawer .tabs { margin: 0 14px 6px; padding: 3px; gap: 0; border: 0; border-radius: 11px; background: var(--glass-2); }
-.drawer .tab { padding: 6px 4px; font: 500 12.5px/1.2 var(--sans); color: var(--ink-2); border: 0; border-radius: 8px; }
+.drawer .tab { padding: 6px 2px; letter-spacing: -.01em; font: 500 12px/1.2 var(--sans); color: var(--ink-2); border: 0; border-radius: 8px; }
 .drawer .tab.on { color: var(--ink); font-weight: 600; }
 .drawer .tab-sel { background: var(--glass-3); border: 0; border-radius: 8px; box-shadow: 0 1px 3px rgba(0, 0, 0, .12), 0 0 0 .5px rgba(0, 0, 0, .04); }
 .drawer .more-menu { border-top-color: var(--hair); }

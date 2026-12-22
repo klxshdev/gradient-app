@@ -90,7 +90,7 @@ async function pmgGameRunOnce(opts) {
     daysLeft: pmgSeasonDaysLeft(season, now), xp: g.totalXp, level: lv, weekXp, todayXp, byKind,
     streak: { days: g.streak.days, best: g.streak.best, mult: g.streak.mult, todayCounted: g.streak.todayCounted, freezes: g.streak.freezes, frozen: g.streak.frozen.slice(-5), restoreOffer: g.streak.restoreOffer, restLeft: g.streak.restLeft, week: g.streak.week },
     quests: { today: g.quests.today, week: g.quests.week, weekKey: g.quests.weekKey, rerolled: !!(quests[todayIso] && quests[todayIso].rerolled), schoolToday: g.schoolToday },
-    achievements: g.achievements,
+    achievements: g.achievements, nextHw: g.nextHw, levelDays: pmgLevelDays(g.events, season),
     recent: g.events.slice().sort((a, b) => (b.day > a.day ? 1 : b.day < a.day ? -1 : 0)).slice(0, 40).map((e) => ({ day: e.day, xp: e.xp, label: e.label, kind: e.kind })),
     stats: { fives: seasonMarks.filter((m) => m.value === 5).length, marks: seasonMarks.length, bestStreak: g.streak.best },
     weak: g.weak ? { id: g.weak.id, name: g.weak.name } : null,
@@ -130,19 +130,35 @@ async function pmgGameRunOnce(opts) {
     }
   }
   await chrome.storage.local.set({ pmg_game: state });
-  await pmgSaveLevels([[season, lv], s.pmg_game && s.pmg_game.view ? [s.pmg_game.view.season, s.pmg_game.view.level] : null]);
+  const earn = { ...g.earn };
+  if (!season.test) PMG_ACHIEVEMENTS.forEach((a) => { if (achAll.has(a.code)) earn['a:' + a.code] = [PMG_EARN.ach[a.rarity], todayIso]; });
+  await pmgSaveLevels([[season, lv], s.pmg_game && s.pmg_game.view ? [s.pmg_game.view.season, s.pmg_game.view.level] : null], earn);
   return state;
 }
 
-// Докуда дошёл в каждом сезоне: награды остаются навсегда, даже когда начнётся новый. Число только растёт.
-async function pmgSaveLevels(list) {
-  const pr = (await chrome.storage.local.get('pmg_profile')).pmg_profile || {}, lv = { ...(pr.lv || {}) };
+// Докуда дошёл в каждом сезоне и какие кристаллы получил. Всё только прибавляется: если учитель уберёт оценку
+// или начнётся новый сезон, заработанное остаётся.
+async function pmgSaveLevels(list, earn) {
+  const pr = (await chrome.storage.local.get('pmg_profile')).pmg_profile || {}, lv = { ...(pr.lv || {}) }, was = pr.earn || {}, add = {};
   let changed = false;
   list.filter(Boolean).forEach(([s, l]) => {
     const n = pmgLevelMark(l.level, l.stars);
     if (s.phase !== 'soon' && n > (lv[s.id] || 0)) { lv[s.id] = n; changed = true; }
   });
-  if (changed) await chrome.storage.local.set({ pmg_profile: { ...pr, lv } });
+  Object.entries(earn || {}).forEach(([k, v]) => { if (!was[k]) { add[k] = v; changed = true; } });
+  if (changed) await chrome.storage.local.set({ pmg_profile: { ...pr, lv, earn: { ...was, ...add } } });
+}
+
+// В какой день взят каждый уровень сезона — для истории кристаллов.
+function pmgLevelDays(events, season) {
+  const out = {};
+  let xp = 0, lvl = 1;
+  events.slice().sort((a, b) => (a.day < b.day ? -1 : a.day > b.day ? 1 : 0)).forEach((e) => {
+    xp += e.xp;
+    const l = pmgLevelInfo(xp, season.scale), n = pmgLevelMark(l.level, l.stars);
+    while (lvl < n) out[++lvl] = e.day;
+  });
+  return out;
 }
 
 // Кто отправляет очки на сервер. Иначе телефон со старым снимком дневника откатывает огонёк и цифры,

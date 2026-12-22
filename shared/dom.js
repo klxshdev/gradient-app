@@ -9,7 +9,7 @@
 //   data-keep="style …"    — не трогать то, что поставил код: style, class или отдельный класс (например on).
 
 // Окна и подсказки, которые код добавляет сам, — перерисовка их не касается.
-const PMG_FOREIGN = '.report-modal, .lvl-up, .gains-card, .streak-scene, .xp-fly, .pass-toast, .find, .news, .fx-cv, .hw-fin, .hw-chip';
+const PMG_FOREIGN = '.report-modal, .lvl-up, .gains-card, .streak-scene, .xp-fly, .pass-toast, .find, .news, .fx-cv, .hw-fin, .hw-chip, .buy-win';
 // Эти окна закрываются с анимацией.
 const PMG_LEAVE = '.own-sheet, .ph-view, .crop-modal, .upd-bar, .goals-card';
 const PMG_JS_ATTRS = new Set(['data-placed', 'data-bound', 'data-counted']);

@@ -111,14 +111,16 @@ chrome.storage.onChanged.addListener((c) => {
   if (c.pmg_game) {
     const old = pmg.game; pmg.game = c.pmg_game.newValue || null;
     const vo = old && old.view, vn = pmg.game && pmg.game.view;
-    if ((web.tab === 'pass' || web.tab === 'profile') && (!vo || !vn || vo.xp !== vn.xp || vo.level.level !== vn.level.level || JSON.stringify(vo.quests) !== JSON.stringify(vn.quests) || vo.streak.days !== vn.streak.days)) pmgWebRender(true);
+    if (['pass', 'shop', 'profile'].includes(web.tab) && (!vo || !vn || vo.xp !== vn.xp || vo.level.level !== vn.level.level || JSON.stringify(vo.quests) !== JSON.stringify(vn.quests) || vo.streak.days !== vn.streak.days)) pmgWebRender(true);
     else pmgXpLineUpdate();
     // Начисления показываем на любой вкладке: отметил домашку на главной — «+50» летит в полоску в шапке
     pmgPlayGains();
   }
   if (c.pmg_profile) {
+    const was = pmg.profile;
     pmg.profile = c.pmg_profile.newValue || {};
-    if (web.tab === 'pass' || web.tab === 'friends' || web.tab === 'profile') pmgWebRender(true);
+    pmgCrystalNews(was, pmg.profile);
+    if (web.tab === 'pass' || web.tab === 'shop' || web.tab === 'friends' || web.tab === 'profile') pmgWebRender(true);
     if (web.tab === 'friends') { clearTimeout(pmgWebFigTimer); pmgWebFigTimer = setTimeout(() => pmgFriendsLoad(), 1500); }
   }
   if (c.pmg_groups) pmg.groups = c.pmg_groups.newValue || [];
@@ -178,9 +180,9 @@ function pmgWebDraw(keep) {
   const root = document.getElementById('app');
   const y = window.scrollY;
   if (!web.authed) { pmgPatch(root, '<div class="panel web" data-k="pair">' + pmgPairScreen() + '</div>'); return; }
-  const views = { home: pmgWebHome, homework: pmgWebHomework, grades: pmgWebGrades, pass: pmgWebPass, friends: pmgWebFriends, profile: pmgWebProfile, me: pmgWebMe };
+  const views = { home: pmgWebHome, homework: pmgWebHomework, grades: pmgWebGrades, pass: pmgWebPass, friends: pmgWebFriends, profile: pmgWebProfile, shop: pmgWebShop, me: pmgWebMe };
   let body;
-  if (!pmg.data && web.tab !== 'me' && web.tab !== 'friends' && web.tab !== 'profile') body = pmgWebNoData();
+  if (!pmg.data && web.tab !== 'me' && web.tab !== 'friends' && web.tab !== 'profile' && web.tab !== 'shop') body = pmgWebNoData();
   else {
     try { body = (views[web.tab] || pmgWebHome)(); }
     catch (e) { console.error(e); body = '<section class="card"><p class="err">Что-то сломалось при отрисовке: ' + pmgEsc(e.message) + '</p></section>'; }
@@ -199,7 +201,7 @@ function pmgWebDraw(keep) {
 pmgRender = function (keepScroll) { pmgWebRender(keepScroll !== false); };
 
 function pmgWebAfter(fresh) {
-  if ((web.tab === 'pass' || web.tab === 'profile') && typeof pmgPassAfterRender === 'function') pmgPassAfterRender();
+  if (['pass', 'shop', 'profile'].includes(web.tab) && typeof pmgPassAfterRender === 'function') pmgPassAfterRender();
   const root = document.getElementById('app');
   pmgSegPlace(root);
   pmgCounts(root, fresh);
@@ -416,6 +418,11 @@ function pmgWebProfile() {
   return '<div class="sheet tab-profile w-pass w-prof">' + pmgProfileView() + '</div>';
 }
 
+// ---------- Магазин: открывается по счётчику кристаллов ----------
+function pmgWebShop() {
+  return '<div class="sheet tab-shop w-pass">' + pmgShopView() + '</div>';
+}
+
 // ---------- Настройки: уведомления, устройства, выход ----------
 function pmgWebMe() {
   const fx = pmg.settings.fx || 'lite';
@@ -445,7 +452,7 @@ function pmgWebBind() {
     const act = t.dataset.act, v = t.dataset.v;
     switch (act) {
       case 'w-tab': if (web.tab !== v) { web.tab = v; web.enter = true; history.replaceState(null, '', '#' + v); if (v === 'friends') pmgFriendsLoad(); if (v === 'me') pmgGameMsg('devices'); if (v === 'homework') pmgGameMsg('action', { key: 'sched:' + pmgIso(new Date()) }); pmgWebRender(); window.scrollTo(0, 0); } else window.scrollTo({ top: 0, behavior: 'smooth' }); return;
-      case 'tab': { const k = ['friends', 'pass', 'profile', 'homework'].includes(t.dataset.tab) ? t.dataset.tab : 'home'; web.tab = k; web.enter = true; history.replaceState(null, '', '#' + k); if (k === 'friends') pmgFriendsLoad(); pmgWebRender(); window.scrollTo(0, 0); return; }
+      case 'tab': { const k = ['friends', 'pass', 'shop', 'profile', 'homework'].includes(t.dataset.tab) ? t.dataset.tab : 'home'; web.tab = k; web.enter = true; history.replaceState(null, '', '#' + k); if (k === 'friends') pmgFriendsLoad(); pmgWebRender(); window.scrollTo(0, 0); return; }
       case 'w-sync': pmgWebSync(); return;
       case 'w-push-on': { t.disabled = true; const r = await pmgPushSubscribe().catch((e) => ({ ok: false, error: e.message })); web.push = await pmgPushState(); pmgToast(r.ok ? 'Готово — сейчас придёт проверочное уведомление' : r.error === 'denied' ? 'Ты не разрешил уведомления' : r.error === 'ios_home' ? 'Сначала добавь Gradely на экран «Домой»' : 'Не получилось: ' + r.error); pmgWebRender(true); return; }
       case 'w-push-off': await pmgPushUnsubscribe(); web.push = await pmgPushState(); pmgToast('Уведомления выключены'); pmgWebRender(true); return;
@@ -478,6 +485,7 @@ function pmgWebBind() {
     if (await pmgOwnHwAct(act, t)) return;
     if (await pmgDevicesAct(act, t)) return;
     if (await pmgProfileAct(act, t)) return;
+    if (await pmgShopAct(act, t)) return;
     if (await pmgBridgeAct(act, t)) return;
     await pmgPassAct(act, t);
   });
@@ -520,7 +528,7 @@ async function pmgWebShareReport() {
   pmgWebBind();
   await pmgWebLoad();
   const h = location.hash.slice(1);
-  if (PMG_WEB_TABS.some(([k]) => k === h) || h === 'me') web.tab = h;
+  if (PMG_WEB_TABS.some(([k]) => k === h) || h === 'me' || h === 'shop') web.tab = h;
   if (h === 'health') web.tab = 'me';
   if (h === 'pass-me') web.tab = 'profile';
   const pair = /pair=([A-Za-z0-9-]+)/.exec(location.hash);

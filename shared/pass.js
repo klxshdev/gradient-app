@@ -95,9 +95,9 @@ function pmgPassView() {
 
 function pmgShortIso(iso) { const d = pmgDateOf(iso); return d.getDate() + ' ' + PMG_MONTHS[d.getMonth()]; }
 
-// Счётчик кристаллов. Нажатие ведёт в профиль, где их тратят.
+// Счётчик кристаллов. Нажатие ведёт в магазин, где их тратят.
 function pmgCrystalChip() {
-  return '<button class="cry" data-act="tab" data-tab="profile" data-tip="Кристаллы дают за уровни. Потратить их можно в профиле" aria-label="Кристаллы: ' + pmgBagNow().crystals + '">' + pmgArt('crystal', 18) + '<b data-count-int="' + pmgBagNow().crystals + '">' + pmgFmtXp(pmgBagNow().crystals) + '</b></button>';
+  return '<button class="cry" data-act="tab" data-tab="shop" data-tip="Открыть магазин" aria-label="Кристаллы: ' + pmgBagNow().crystals + '">' + pmgArt('crystal', 18) + '<b data-count-int="' + pmgBagNow().crystals + '">' + pmgFmtXp(pmgBagNow().crystals) + '</b></button>';
 }
 
 // Шапка: картинка сезона, уровень и что откроется дальше.
@@ -504,6 +504,9 @@ async function pmgEquip(kind, id) {
 
 async function pmgSetProfile(p, local) {
   pmg.profile = { ...pmgProfile(), ...local };
+  // Пока экран был открыт, фон мог записать новые кристаллы — не затираем их
+  const now = (await pmgStorageGet('pmg_profile')).pmg_profile;
+  pmg.profile = { ...pmgProfile(), ...pmgLedgerOf(pmgJoinProfile(now, pmgProfile())) };
   await pmgStorageSet({ pmg_profile: pmg.profile });
   if (pmgProfile().created && p) {
     const r = await pmgGameMsg('profile', { p, local: {} });
